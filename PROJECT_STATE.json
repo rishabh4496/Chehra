@@ -1,18 +1,15 @@
 {
   "schema_version": 1,
   "stage": "08",
-  "status": "BLOCKED",
-  "review": "CHANGES_REQUIRED",
-  "commit": "975222c3cbbb41b7cde9b5c4baf26d8e6ecb4227",
+  "status": "AWAITING_REVIEW",
+  "review": "PENDING",
+  "commit": "d4a77b006cc2c8e3f6273c6d20ff8fdee7761087",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [
-    "Real reference fixtures and fixture-specific consent are missing.",
-    "Known-angle, confidence, mixed-subject and real UI coverage evidence is required before independent approval."
-  ],
+  "blockers": [],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
@@ -20,7 +17,7 @@
   },
   "next_stage": "09",
   "advance_allowed": false,
-  "review_record": "docs/stages/08/review.md",
+  "review_record": "docs/stages/08/re-review.md",
   "previous_stage": {
     "stage": "07",
     "commit": "9b394076e2a05b2c9689c6d2cb03078be20bb154",
@@ -35,21 +32,24 @@
     "path": "G:\\workspace\\Chehra-stage08-fix",
     "branch": "stage/08-fix-local"
   },
-  "evidence": "docs/stages/08/runtime-validation.md",
+  "evidence": "docs/stages/08/authorized-validation.md",
   "reviewer": {
     "preferred": "Sonnet High",
-    "actual": "Claude Sonnet 5.5 (effort unverified)",
-    "verdict": "CHANGES_REQUIRED",
-    "record": "docs/stages/08/review.md"
+    "actual": null,
+    "verdict": "PENDING",
+    "previous_review": "Claude Sonnet 5.5, CHANGES_REQUIRED",
+    "record": "docs/stages/08/re-review.md"
   },
   "validation": {
     "synthetic_reference_tests_passed": 5,
     "ipc_tests_passed": 12,
+    "reference_ui_e2e_passed": 1,
+    "real_fixture_acceptance": true,
+    "reference_tests_passed": 21,
+    "authorized_ui_test_passed": 1,
     "project_tests_passed": 34,
     "project_tests_skipped": 2,
-    "reference_ui_e2e_passed": 1,
-    "real_fixture_acceptance": false,
-    "reference_tests_passed": 19,
+    "registry_tests_passed": 31,
     "signed_model_synthetic_cpu_smoke": true,
     "signed_model_browser_smoke": true
   },

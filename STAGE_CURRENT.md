@@ -1,5 +1,5 @@
 # Stage 08 - Identity ingestion and reference analysis
 
-**BLOCKED.** A pinned MediaPipe runtime and signed Face Landmarker passed a synthetic no-face smoke test. The [runtime validation](docs/stages/08/runtime-validation.md) records what passed.
+**AWAITING_REVIEW.** Authorized local image and video validation, visible coverage and rejection, and original hash checks are recorded in [authorized validation](docs/stages/08/authorized-validation.md). The verified task bundle supplies a separately labelled detection score when available. Landmark confidence remains unavailable when the provider omits it.
 
-Real authorized captures and their consent record remain required to verify yaw orientation, confidence, mixed-subject rejection and non-zero coverage. Obtain independent Stage 08 approval after those checks. Stage 09 remains gated.
+The independent reviewer must decide whether the evidence meets the Stage 08 gate. Stage 09 remains gated until approval is recorded.
