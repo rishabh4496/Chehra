@@ -20,6 +20,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 MIN_DEPTH_M = 1e-4
+FOCAL_LOG_BOUND = 1.0  # focal scale is searched within exp(+-1) of the initial value
 
 
 class CalibrationError(ValueError):
@@ -77,21 +78,18 @@ def rodrigues_to_matrix(rvec: np.ndarray) -> np.ndarray:
 
 
 def matrix_to_rodrigues(rot: np.ndarray) -> np.ndarray:
-    """Convert proper SO(3) rotation matrix to 3D axis-angle vector (radians)."""
+    """Convert proper SO(3) rotation matrix to 3D axis-angle vector (radians), accurate across [0, pi]."""
     rot = validate_rotation_matrix(rot)
-    trace = float(np.trace(rot))
-    cos_theta = max(-1.0, min(1.0, 0.5 * (trace - 1.0)))
-    theta = math.acos(cos_theta)
+    s = 0.5 * np.array([rot[2, 1] - rot[1, 2], rot[0, 2] - rot[2, 0], rot[1, 0] - rot[0, 1]])  # sin(theta) * axis
+    theta = math.atan2(float(np.linalg.norm(s)), 0.5 * (float(np.trace(rot)) - 1.0))
     if theta < 1e-9:
-        return 0.5 * np.array([rot[2, 1] - rot[1, 2], rot[0, 2] - rot[2, 0], rot[1, 0] - rot[0, 1]])
-    if abs(math.pi - theta) < 1e-4:
-        eigvals, eigvecs = np.linalg.eigh(rot)
-        axis = eigvecs[:, int(np.argmax(eigvals))]
-        if np.dot(axis, [rot[2, 1] - rot[1, 2], rot[0, 2] - rot[2, 0], rot[1, 0] - rot[0, 1]]) < 0:
-            axis = -axis
-        return theta * axis
-    scale = theta / (2.0 * math.sin(theta))
-    return scale * np.array([rot[2, 1] - rot[1, 2], rot[0, 2] - rot[2, 0], rot[1, 0] - rot[0, 1]])
+        return s
+    if math.pi - theta > 1e-3:
+        return s * (theta / math.sin(theta))
+    # Near pi the antisymmetric part vanishes; the symmetric part is cos(t) I + (1 - cos(t)) n n^T, exact for the axis.
+    _, vecs = np.linalg.eigh(0.5 * (rot + rot.T))
+    axis = vecs[:, -1]
+    return theta * (axis if float(np.dot(axis, s)) >= 0.0 else -axis)
 
 
 @dataclass(frozen=True)
@@ -155,6 +153,13 @@ class ParametricHeadAsset:
             raise CalibrationError("landmark indices out of range")
         if np.any(self.contour_indices < 0) or np.any(self.contour_indices >= n):
             raise CalibrationError("contour indices out of range")
+        if self.faces.ndim != 2 or self.faces.shape[1] != 3:
+            raise CalibrationError("faces must be (F, 3)")
+        if self.landmark_indices.ndim != 1 or len(self.landmark_indices) == 0:
+            raise CalibrationError("landmark_indices must be a non-empty vector")
+        a, b = self.iod_pair
+        if not (0 <= a < len(self.landmark_indices) and 0 <= b < len(self.landmark_indices)) or a == b:
+            raise CalibrationError("iod_pair must name two different landmarks")
         object.__setattr__(self, "v_template", vt)
         object.__setattr__(self, "shapedirs", sd)
         object.__setattr__(self, "exprdirs", ed)
@@ -193,6 +198,8 @@ def load_approved_flame_asset(
         raise AssetBlockedError("Unsafe pickle (.pkl) is forbidden; convert FLAME Open to safetensors in a sandbox")
     if regular_stat(target) is None:
         raise AssetBlockedError(f"Missing verified FLAME Open asset at {target}")
+    if regular_stat(target).st_size != entry["size"]:
+        raise AssetBlockedError("FLAME Open file size differs from the signed registry")
     data = target.read_bytes()
     if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
         raise AssetBlockedError("FLAME Open bytes do not match signed registry SHA-256 and size")
@@ -278,6 +285,18 @@ class ViewObservation:
     landmarks_px: np.ndarray           # (L, 2) pixels
     landmark_weights: np.ndarray       # (L,) >= 0
     silhouette_px: np.ndarray | None = None  # (M, 2) observed contour pixels
+
+    def __post_init__(self) -> None:
+        lm = ensure_finite(self.landmarks_px, "landmarks_px")
+        w = ensure_finite(self.landmark_weights, "landmark_weights")
+        if lm.ndim != 2 or lm.shape[1] != 2 or w.shape != (lm.shape[0],):
+            raise CalibrationError("landmarks_px must be (L, 2) with one weight per landmark")
+        if np.any(w < 0):
+            raise CalibrationError("landmark_weights must be non-negative")
+        if self.silhouette_px is not None:
+            sil = ensure_finite(self.silhouette_px, "silhouette_px")
+            if sil.ndim != 2 or sil.shape[1] != 2:
+                raise CalibrationError("silhouette_px must be (M, 2)")
 
 
 @dataclass(frozen=True)
@@ -436,7 +455,7 @@ def fit_multiview(
         rots: Sequence[np.ndarray],
     ) -> tuple[CameraIntrinsics, np.ndarray, list[np.ndarray], list[np.ndarray], list[np.ndarray]]:
         if optimize_intrinsics:
-            scale = math.exp(max(-1.0, min(1.0, float(vec[0]))))
+            scale = math.exp(max(-FOCAL_LOG_BOUND, min(FOCAL_LOG_BOUND, float(vec[0]))))
             intr = CameraIntrinsics(
                 fx=init_intrinsics.fx * scale,
                 fy=init_intrinsics.fy * scale,
@@ -590,9 +609,10 @@ def fit_multiview(
         for idx, (obs, rot, tvec, exp) in enumerate(zip(observations, rot_list, tvec_list, exp_list, strict=True)):
             verts = deform_vertices(asset, sh, exp)
             lm_cam = verts[asset.landmark_indices] @ rot.T + tvec
+            z = np.maximum(lm_cam[:, 2], MIN_DEPTH_M)
             lm_proj = np.column_stack([
-                intr.fx * (lm_cam[:, 0] / lm_cam[:, 2]) + intr.cx,
-                intr.fy * (lm_cam[:, 1] / lm_cam[:, 2]) + intr.cy,
+                intr.fx * (lm_cam[:, 0] / z) + intr.cx,
+                intr.fy * (lm_cam[:, 1] / z) + intr.cy,
             ])
             err = np.linalg.norm(lm_proj - obs.landmarks_px, axis=1)
             candidate_inliers = (obs.landmark_weights > 0) & (err <= outlier_threshold_px)
@@ -610,6 +630,8 @@ def fit_multiview(
     _update_inlier_masks(params, base_rots)
     iters_done = it1 + it2
 
+    if optimize_intrinsics and abs(float(params[0])) > FOCAL_LOG_BOUND - 0.02:
+        raise CalibrationError("Focal length reached its search bound; supply an initial focal within about 2.5x of the truth")
     intr, sh, rot_list, tvec_list, exps = unpack(params, base_rots)
     canon_exts = [CameraExtrinsics(matrix_to_rodrigues(project_to_so3(rot)), tvec) for rot, tvec in zip(rot_list, tvec_list, strict=True)]
     view_metrics = [
