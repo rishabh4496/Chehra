@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "stage": "10",
-  "status": "BLOCKED",
-  "review": "CHANGES_REQUIRED",
+  "status": "AWAITING_REVIEW",
+  "review": "PENDING",
   "commit": "566b16b48f346cf64e115642b58783f891b362d5",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -10,7 +10,7 @@
     "revision": "2.0"
   },
   "blockers": [
-    "Held-out comparison uses a shape-dependent normalizer; in pixels the fitted identity beats the template (12.5/12.4 vs 13.3/13.4 px). Use one shared normalizer, rerun and correct the recorded conclusion (review-4 B1).",
+    "Independent review of the fourth-review fixes (author Claude Opus 5.5; a different reviewer is needed).",
     "Trusted release signing identity and deployment allowlist not provisioned."
   ],
   "review_policy": {
@@ -75,20 +75,28 @@
     "exit_code": 0,
     "dependency_scan_findings": 0,
     "release_signer_provisioned": false,
-    "calibration_tests_passed": 31,
-    "pinned_runtime_calibration_tests_passed": 31,
+    "calibration_tests_passed": 32,
+    "pinned_runtime_calibration_tests_passed": 32,
     "registry_tests_passed": 33,
     "real_held_out": {
-      "protocol": "two-fold landmark split, pose-invariant IOD, template baseline",
+      "protocol": "two-fold landmark split, fit-half-only init, shared per-view normalizer, 5 degree buffer",
       "held_out_nme": [
-        0.0831,
-        0.093
+        0.0794,
+        0.0854
+      ],
+      "held_out_mean_px": [
+        12.83,
+        12.36
       ],
       "template_baseline_nme": [
         0.0821,
         0.0926
       ],
-      "train_yaw_span_deg": 48.9
+      "template_baseline_mean_px": [
+        13.26,
+        13.4
+      ],
+      "train_yaw_span_deg": 47.1
     }
   },
   "published_baseline": "bd0d0e66c06360c57a51762c95f0cb5bb554ff9a"

@@ -32,3 +32,13 @@ Suites on system Python: calibration 31 (3 skipped), reference 36, project 36 (1
 ## Not verified
 
 Release signing identity (not provisioned), other subjects, metric 3D accuracy, a real network install-all, project suite with the junction override, compileall, GitHub Actions.
+
+## Fixes after review (2026-12-16, Claude Opus 5.5, author of c20a1cd; a different reviewer must check them)
+
+- B1: `compare_to_template` scores the fitted shape and the zero-shape template with one normalizer per view (the template fit's pose-invariant eye distance) and reports both pixel errors. Real run: fitted 0.0794/0.0854 NME (12.8/12.4 px) vs template 0.0821/0.0926 (13.3/13.4 px). The earlier "does not beat the template" statements are withdrawn.
+- N4: a new test fails if any scored landmark gets fit weight or reaches initialization (checked by planting both leaks). The normalizer test now shows the old image-space distance shrinks by more than 20% at 50° while the new one is unchanged, and that it halves at double depth.
+- N5: held-out initialization uses only the fitted half (`initial_camera(..., use=...)`).
+- N6: `split_views` drops training views within 5° of the held-out views (`min_gap_deg`); the dead check is gone.
+- N7: the presence check now runs inside the install lock, and a corrupt existing file is reported as quarantined, for install-all and for an explicit id.
+- N8: PROJECT_STATE.json records the fix commit.
+- Not changed: component count stays 10x6 (N1); fold noise and the −40.7° leave-one-out failure (N2); protocol sensitivity (N3). Training now stops at the 35-iteration limit after the buffer view is dropped.

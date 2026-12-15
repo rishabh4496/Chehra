@@ -13,3 +13,5 @@ Third independent review (Claude Opus 5.5) returned CHANGES REQUIRED: [review-3.
 Fixes for the third review are in; a reviewer other than Claude Opus 5.5 must check them. Stage 11 stays gated.
 
 Fourth review (fresh-context Claude subagent) returned CHANGES REQUIRED: [review-4.md](docs/stages/10/review-4.md). Stage 11 stays gated.
+
+Fixes for the fourth review are in; a reviewer other than Claude Opus 5.5 must check them. Stage 11 stays gated.
