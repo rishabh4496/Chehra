@@ -1,15 +1,22 @@
 {
   "schema_version": 1,
   "stage": "07",
-  "status": "AWAITING_REVIEW",
-  "review": "PENDING",
+  "status": "BLOCKED",
+  "review": "CHANGES_REQUIRED",
   "commit": "a5c1c3293f0cb963b54459a852715d07850b550a",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [],
+  "blockers": [
+    "Validate project identity before recovering work.",
+    "Make Save As complete and storage-isolated.",
+    "Validate reused media assets.",
+    "Make project lock acquisition race-safe.",
+    "Bound project IPC responses.",
+    "Record independent approval of corrected Stage 06."
+  ],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
@@ -17,7 +24,7 @@
   },
   "next_stage": "08",
   "advance_allowed": false,
-  "review_record": "docs/stages/07/evidence.md",
+  "review_record": "docs/stages/07/review.md",
   "previous_stage": {
     "stage": "06",
     "commit": "e7998f8858ecece5a4a13b933952f08ce5a4ec5b",
@@ -46,7 +53,9 @@
   },
   "reviewer": {
     "preferred": "Sol 6.2 Medium",
-    "actual": null,
-    "verdict": null
+    "actual": "Independent Codex GPT-6.2 Sol reviewer",
+    "verdict": "CHANGES_REQUIRED",
+    "preferred_unavailable": "Exact Sol 6.2 Medium effort unavailable for independent verification",
+    "reviewed_head": "378376f37bd0fcc5707e7713a3e63a2c44863c89"
   }
 }
