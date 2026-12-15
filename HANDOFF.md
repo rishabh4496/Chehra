@@ -1,15 +1,9 @@
-# Stage 00 handoff
+# Stage 01 handoff
 
-**Status BLOCKED**. Git initialized. Review pending. Commit blocked by Git index permissions.
+**AWAITING_REVIEW.** The earlier `.git/index.lock` block no longer reproduces: staging and committing succeeded (exit 0). The [Stage 01 review](docs/stages/01/review.md) approved the bootstrap contents under the project owner's Codex fallback. Formal reviewer signoff is the only gate left. Do not start Stage 02 before it.
 
-Charter, architecture and licensing ADRs, threat model, consent workflow, requirements matrix, non-goals, research, compact context and skill lock are prepared. No application or models were implemented. Per-identity fitting is the proposed route. FLAME Open terms need exact artifact review.
-
-Evidence and validation results are in docs/stages/00/evidence.md. Ponytail instructions were loaded and applied. Installed/enabled listing, instruction generation and isolated startup activation were verified. Automatic lifecycle hook execution remains unverified.
-
-Git is initialized locally. The explicit Stage 00 `git add` failed with exit 128 because `.git/index.lock` was denied. Restore authorized Git metadata write access or commit the reviewed Stage 00 files from your own terminal. Record the commit hash. The independent reviewer must approve the architecture, dependency graph and requirements. Keep advance_allowed false until all gates pass. Do not begin Stage 01.
-
-Stage 00 implementation owner is the current Codex session. Git reports one worktree at `G:\pinokio\api\Chehra` on `main` with an unborn HEAD. Independent reviewer assignment and signoff are pending.
-
-Run `python -m unittest discover -s tests/charter -v`. The eight charter tests cover the dependency graph and compact files. Token totals for this session were unavailable. Begin the fresh-agent resume check after Stage 00 signoff. See docs/stages/00/evidence.md for the preflight results.
-
-Rollback before the first commit requires reviewing and removing only the Stage 00 files. Preserve any later user edits. The repository is initialized and should be retained.
+- Owner and worktree — Claude Sonnet 5.5 Stage 01 session (took over from the Codex session), `G:\pinokio\api\Chehra`, branch `main`, verified with `git worktree list --porcelain` (one worktree). Reviewers needing to write use a separate checkout.
+- Commits — Stage 00 approval and evidence: `f93072b`, on top of charter `b11aa34`. Stage 01 bootstrap: the next commit on `main`, subject "Complete Stage 01 agent bootstrap and context budget" (`git log --grep "Stage 01"`). The state file keeps `commit: null` because a commit cannot contain its own hash; fill it at signoff.
+- Verification — Nine charter tests pass. Run `python -m unittest discover -s tests/charter -v` to repeat. A fresh agent resumed from the compact files without the master playbook. See [evidence.md](docs/stages/01/evidence.md).
+- Not verified — Automatic Ponytail hook dispatch in the live Codex CLI. Session token totals (`null`, not estimated).
+- Next action — Reviewer records formal signoff and the stage commit hash in PROJECT_STATE.json, then sets `advance_allowed`. Stage 02 requires that.

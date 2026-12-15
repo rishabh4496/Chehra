@@ -10,11 +10,39 @@ ROOT = Path(__file__).resolve().parents[2]
 class CharterTests(unittest.TestCase):
     def test_stage_is_gated(self):
         state = json.loads((ROOT / "PROJECT_STATE.json").read_text(encoding="utf-8"))
-        self.assertEqual(state["stage"], "00")
-        self.assertFalse(state["advance_allowed"])
-        self.assertEqual(state["review"], "PENDING")
-        self.assertIn(state["status"], ("BLOCKED", "AWAITING_REVIEW"))
+        self.assertGreaterEqual(int(state["stage"]), 0)
+        self.assertIn(state["review"], ("PENDING", "APPROVED", "CHANGES_REQUIRED"))
+        if state["advance_allowed"]:
+            self.assertEqual(state["status"], "COMPLETE")
+            self.assertEqual(state["review"], "APPROVED")
+            self.assertRegex(state["commit"], r"^[0-9a-f]{40}$")
+            self.assertTrue((ROOT / state["review_record"]).is_file())
+            self.assertFalse(state["blockers"])
+        else:
+            self.assertIn(state["status"], ("BLOCKED", "AWAITING_REVIEW"))
+        if state["review"] == "CHANGES_REQUIRED":
+            self.assertFalse(state["advance_allowed"])
+            self.assertEqual(state["status"], "BLOCKED")
+            self.assertTrue((ROOT / state["review_record"]).is_file())
         self.assertTrue(state["spec"]["library_id"])
+
+    def test_bootstrap_handoff(self):
+        state = json.loads((ROOT / "PROJECT_STATE.json").read_text(encoding="utf-8"))
+        if state["stage"] != "01":
+            return
+        previous = state["previous_stage"]
+        self.assertEqual((previous["stage"], previous["review"]), ("00", "APPROVED"))
+        self.assertRegex(previous["commit"], r"^[0-9a-f]{40}$")
+        self.assertTrue((ROOT / previous["review_record"]).is_file())
+        self.assertTrue((ROOT / state["evidence"]).is_file())
+        worktree = state["worktree"]
+        handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
+        for key in ("owner", "path", "branch"):
+            self.assertIn(worktree[key], handoff)
+        if state["token_usage"] is not None:
+            for key in ("input_tokens", "output_tokens"):
+                self.assertIsInstance(state["token_usage"][key], int)
+                self.assertGreaterEqual(state["token_usage"][key], 0)
 
     def test_context_files_exist(self):
         for name in ("AGENTS.md", "STAGE_CURRENT.md", "HANDOFF.md", "SKILLS_LOCK.md",

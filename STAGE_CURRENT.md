@@ -1,20 +1,13 @@
-# Stage 00 — Discovery and greenfield charter
+# Stage 01 - Agent bootstrap and context budget
 
-Status **BLOCKED**. Git is initialized and the charter is prepared for independent review. The current workspace denies Git index writes, preventing the required stage commit.
-
-The compact handoff and skill checks are available for bootstrap preflight. Begin Stage 01 after the Stage 00 commit and independent signoff are recorded.
+Status **AWAITING_REVIEW**. The independent Codex review of the bootstrap contents is approved under the project owner's fallback authorization. The Git index block cleared; Stage 00 approval is committed as `f93072b` and this stage is committed separately. Stop here for formal reviewer signoff.
 
 ## Scope
 
-Inspect tools, hardware and skills. Establish architecture decisions, threat model, consent workflow, requirements matrix, licensing decision and non-goals. Compare per-identity fitting with feed-forward approaches using primary sources. Record evidence and prepare the handoff.
+- Maintain AGENTS.md, this stage brief, PROJECT_STATE.json, CONTEXT_INDEX.md, HANDOFF.md and SKILLS_LOCK.md.
+- Retrieve context by stage and record worktree ownership and actual token usage when exposed.
+- Verify Ponytail activation with a harmless task and have a fresh agent resume using the compact files.
 
-## Acceptance
+Run `python -m unittest discover -s tests/charter -v`. Preserve the Stage 00 approval and its evidence in a separate commit, then commit this stage and stop for independent review.
 
-- Reviewer approves architecture, dependency graph and measurable requirements.
-- No unsupported model, license or performance claims.
-- Clean repository initialized and stage evidence committed once Git metadata writes are permitted.
-- Charter validation passes. Independent reviewer records signoff before Stage 01.
-
-## Boundaries
-
-No application scaffold, model downloads, training, plugin installation, cloud calls with private data or Stage 01 execution. Context files here are the minimum handoff needed for Stage 00. Stage 01 remains a separate stage with its own validation.
+Stage 00 approval is recorded in [review.md](docs/stages/00/review.md). Stage 02 requires Stage 01 approval. Application scaffolding and asset procurement are outside this stage.

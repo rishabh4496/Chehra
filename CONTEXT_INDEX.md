@@ -8,7 +8,9 @@
 | Security and consent | docs/threat-model.md, docs/consent.md |
 | Acceptance and non-goals | docs/requirements.md, docs/non-goals.md |
 | Research and sources | docs/research.md |
-| Environment, plugin activation and test results | [SKILLS_LOCK.md](SKILLS_LOCK.md), [Stage 00 evidence](docs/stages/00/evidence.md) |
+| Worktree and token totals | [PROJECT_STATE.json](PROJECT_STATE.json), [HANDOFF.md](HANDOFF.md) |
+| Plugin activation and bootstrap checks | [SKILLS_LOCK.md](SKILLS_LOCK.md), [Stage 01 evidence](docs/stages/01/evidence.md) |
+| Charter approval and hardware | [Stage 00 review](docs/stages/00/review.md), [Stage 00 evidence](docs/stages/00/evidence.md) |
 | Full specification | Library ID in PROJECT_STATE.json, sections 1–12 |
 
 Load the smallest relevant set. Search for a section or symbol before reading long files. Reopen the master only when a requirement is missing or a conflict needs resolution.
