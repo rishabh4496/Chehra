@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "stage": "05",
-  "status": "AWAITING_REVIEW",
-  "review": "PENDING",
+  "status": "COMPLETE",
+  "review": "APPROVED",
   "commit": "2d59139118a36938ea9e2d880fd70e06b354f91c",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -16,8 +16,8 @@
     "authorization": "Project owner instruction"
   },
   "next_stage": "06",
-  "advance_allowed": false,
-  "review_record": null,
+  "advance_allowed": true,
+  "review_record": "docs/stages/05/review.md",
   "previous_stage": {
     "stage": "04",
     "commit": "2ba44eeac97c9e17d32a10ccc00e318f1e4b465e",
@@ -42,7 +42,8 @@
   },
   "reviewer": {
     "preferred": "Luna 6 XHigh",
-    "actual": null,
-    "verdict": null
+    "actual": "Independent Codex reviewer",
+    "verdict": "APPROVE",
+    "preferred_unavailable": "Luna 6 XHigh identity and effort unavailable for independent verification"
   }
 }

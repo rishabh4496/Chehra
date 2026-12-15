@@ -1,5 +1,5 @@
 # Stage 05 - Hardware detection and scheduler
 
-Status **AWAITING_REVIEW**. Stage 04 approval is recorded in [re-review.md](docs/stages/04/re-review.md).
+Status **COMPLETE**. The [independent review](docs/stages/05/review.md) approved Stage 05. Stage 06 is eligible for a separate session.
 
-Run `python -B -m workers.python.hardware` to probe the host and execute a small scheduler diagnostic. Run `python -B -m unittest discover -s tests/scheduler -v` for queue, budget, cancellation and OOM recovery validation. The [evidence](docs/stages/05/evidence.md) describes the verified backends and limits. Stage 06 requires independent approval.
+See [evidence](docs/stages/05/evidence.md) and the [live probe](docs/stages/05/hardware.json).
