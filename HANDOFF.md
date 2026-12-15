@@ -1,6 +1,6 @@
 # Stage 11 handoff
 
-Status **AWAITING REVIEW**. Do not start Stage 12.
+Status **COMPLETE**. Stage 12 may start. The re-review (Claude Sonnet 5.5) approved with limitations at `fa8a4df`: [re-review.md](docs/stages/11/re-review.md). Carry forward its limitations: the covariance tests resolve about 30% errors, real 10×6 uncertainty is overconfident with no gain over the template, and visibility ignores self-occlusion.
 
 - The first review (Claude Sonnet 5.5) returned CHANGES REQUIRED: [review.md](docs/stages/11/review.md). It found 1 blocking charter-status error and 8 non-blocking findings. The fixes are in `5335e0c` and the records commit, and a re-review must check them.
 

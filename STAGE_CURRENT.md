@@ -1,6 +1,6 @@
 # Stage 11 — Multi-view optimization and uncertainty
 
-Status **AWAITING REVIEW**. The first review returned CHANGES REQUIRED ([review.md](docs/stages/11/review.md)); fixes are in `5335e0c`. Stage 12 is not authorized until a re-review approves.
+Status **COMPLETE**. The re-review approved with limitations ([re-review.md](docs/stages/11/re-review.md)) after the first review required changes ([review.md](docs/stages/11/review.md)). Stage 12 may start.
 
 - Implementation `9b299ff` on `stage/11-multiview-uncertainty`. Read [evidence](docs/stages/11/evidence.md) and [real results](docs/stages/11/evaluation.json).
 - Added: visibility-gated joint fitting, Laplace shape uncertainty with per-vertex std, per-region summaries, and a held-out uncertainty calibration check.
