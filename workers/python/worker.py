@@ -6,7 +6,9 @@ import os
 import re
 import struct
 import sys
-from typing import BinaryIO, TypedDict
+from typing import BinaryIO, NotRequired, TypedDict
+
+import project
 
 MAX_FRAME = 65_536
 VERSION = 1
@@ -16,6 +18,7 @@ class Reply(TypedDict):
     version: int
     id: str
     kind: str
+    payload: NotRequired[dict]
 
 
 def hex_string(value: object, size: int) -> bool:
@@ -32,11 +35,12 @@ def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 
 class Session:
-    def __init__(self, token: str):
+    def __init__(self, token: str, service: project.Service | None = None):
         if not hex_string(token, 64):
             raise ValueError("invalid token")
         self.token = token
         self.negotiated = False
+        self.service = service or project.Service()
 
     def handle(self, frame: bytes) -> Reply:
         if not 0 < len(frame) <= MAX_FRAME:
@@ -62,9 +66,23 @@ class Session:
             kind = "hello"
         elif request["kind"] == "ping" and self.negotiated and not payload:
             kind = "pong"
+        elif (request["kind"] == "project" and self.negotiated and set(payload) == {"op", "args"}
+              and isinstance(payload["op"], str) and isinstance(payload["args"], dict)):
+            return {"version": VERSION, "id": request["id"], "kind": "project",
+                    "payload": self.project_reply(payload["op"], payload["args"])}
         else:
             raise ValueError("invalid session operation")
         return {"version": VERSION, "id": request["id"], "kind": kind}
+
+    def project_reply(self, op: str, args: dict) -> dict:
+        """Project failures are replies, not protocol violations; the session stays usable."""
+        try:
+            return {"ok": True, "result": self.service.call(op, args)}
+        except project.ProjectError as exc:
+            return {"ok": False, "code": exc.code, "message": exc.message, **exc.extra}
+        except Exception:  # never leak paths or internals across the boundary
+            print('{"event":"project_op_failed"}', file=sys.stderr)
+            return {"ok": False, "code": "internal", "message": "Operation failed."}
 
 
 def read_exact(stream: BinaryIO, size: int) -> bytes:
@@ -88,6 +106,7 @@ def read_frame(stream: BinaryIO) -> bytes | None:
 
 
 def main() -> int:
+    session = None
     try:
         session = Session(os.environ.pop("CHEHRA_SESSION_TOKEN", ""))
         while (frame := read_frame(sys.stdin.buffer)) is not None:
@@ -98,6 +117,9 @@ def main() -> int:
     except (ValueError, OSError, RecursionError):
         print('{"event":"ipc_session_rejected"}', file=sys.stderr)
         return 1
+    finally:
+        if session is not None:
+            session.service.shutdown()
     return 0
 
 

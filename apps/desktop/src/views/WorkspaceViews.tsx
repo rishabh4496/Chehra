@@ -31,9 +31,12 @@ import {
   type ProjectSummary,
 } from "../data/studioData";
 import { ViewportCanvas, type RenderPassId } from "./ViewportCanvas";
+import { ActiveProjectCard, NewProjectCard, RecentProjectsCard, StatusLine } from "./ProjectPanels";
+import type { ProjectController } from "../project/useProjectController";
 
 export interface WorkspaceSharedProps {
   activeProject: ProjectSummary | null;
+  projects: ProjectController;
   onSelectProject: (project: ProjectSummary | null) => void;
   onNavigate: (view: WorkspaceViewId) => void;
   onAnnounce: (msg: string) => void;
@@ -122,10 +125,12 @@ export function DashboardView(props: WorkspaceSharedProps) {
         />
       </div>
 
-      {!props.activeProject || props.viewState === "empty" ? (
+      {props.projects.project ? (
+        <ActiveProjectCard controller={props.projects} />
+      ) : !props.activeProject || props.viewState === "empty" ? (
         <EmptyState
           title="No project open"
-          body="Project creation arrives in Stage 07. For now, open the labelled design preview to review layouts. Fresh launches always stay empty until you act."
+          body="Create a project or open one from the recent list. Fresh launches always stay empty until you act."
           action={
             <>
               <Button
@@ -161,48 +166,15 @@ export function DashboardView(props: WorkspaceSharedProps) {
       )}
 
       <div className="grid-2col">
-        <Card
-          title="New Project"
-          description="Project creation is not available until Stage 07 adds project storage."
-        >
-          <div className="stack-sm">
-            <DisabledControl
-              label="Create Local Project"
-              reason="Project storage ships in Stage 07; nothing can be written to disk yet."
-            />
-            <Button disabled={props.protocolBusy} onClick={props.onCheckProtocol}>
-              {props.protocolBusy ? "Checking IPC…" : "Check Local Protocol"}
-            </Button>
-          </div>
-          <p className="field-hint" role="status" aria-live="polite">
-            {props.protocolStatus}
-          </p>
-        </Card>
-
-        <Card
-          title="Explicit Recent Projects"
-          description="Recent entries are never auto-loaded."
-        >
-          <div className="stack-sm">
-            <p className="field-hint">
-              No recent projects. A persisted list arrives with Stage 07; nothing is auto-opened.
-            </p>
-            <div className="alert">
-              <div className="stack-sm">
-                <strong>{PREVIEW_PROJECT.name}</strong>
-                <span className="field-hint">Sample data for design review only.</span>
-              </div>
-              <Button
-                size="sm"
-                variant={props.activeProject?.id === PREVIEW_PROJECT.id ? "secondary" : "default"}
-                onClick={() => props.onSelectProject(PREVIEW_PROJECT)}
-              >
-                {props.activeProject?.id === PREVIEW_PROJECT.id ? "Active" : "Open Preview"}
-              </Button>
-            </div>
-          </div>
-        </Card>
+        <NewProjectCard controller={props.projects} />
+        <RecentProjectsCard
+          controller={props.projects}
+          previewName={PREVIEW_PROJECT.name}
+          previewActive={props.activeProject?.id === PREVIEW_PROJECT.id}
+          onOpenPreview={() => props.onSelectProject(PREVIEW_PROJECT)}
+        />
       </div>
+      <StatusLine controller={props.projects} />
     </div>
   );
 }
@@ -1253,7 +1225,6 @@ export function ExportView() {
 /* 11. Settings */
 export function SettingsView(props: WorkspaceSharedProps) {
   const [quality, setQuality] = useState<"draft" | "standard" | "ultra" | "cinematic">("standard");
-  const [cacheNotice, setCacheNotice] = useState("Cache clean · 0 active artifacts");
 
   return (
     <div className="grid-2col">
@@ -1278,6 +1249,14 @@ export function SettingsView(props: WorkspaceSharedProps) {
           hint="Disables UI transition timing independently of OS reduced-motion."
           checked={props.reducedMotion}
           onToggle={props.onSetReducedMotion}
+        />
+        <SwitchRow
+          label="Reopen last project on launch"
+          hint="Off by default. When on, the most recent project opens at launch; otherwise Chehra always starts empty."
+          checked={props.projects.reopenLast}
+          disabled={!props.projects.available}
+          disabledReason="Project storage runs in the desktop app."
+          onToggle={(next) => void props.projects.setReopenLast(next)}
         />
       </Card>
 
@@ -1309,18 +1288,9 @@ export function SettingsView(props: WorkspaceSharedProps) {
             <option value="cinematic">Cinematic — Expensive Post-Validation Refinement</option>
           </select>
         </div>
-        <div className="row-wrap">
-          <Button
-            size="sm"
-            onClick={() => {
-              setCacheNotice("Content-addressed cache state verified (0 orphaned bytes).");
-              props.onAnnounce("Cache state verified.");
-            }}
-          >
-            Verify Content-Addressed Cache
-          </Button>
-          <span className="field-hint">{cacheNotice}</span>
-        </div>
+        <p className="field-hint">
+          Media integrity checks run per project from the Project Dashboard ("Verify Media").
+        </p>
       </Card>
     </div>
   );

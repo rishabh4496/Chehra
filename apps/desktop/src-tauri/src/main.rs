@@ -1,6 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod worker_client;
+
 use chehra_contracts::{Session, VERSION};
+use serde_json::Value;
+use worker_client::WorkerState;
 
 #[tauri::command]
 fn check_protocol() -> Result<u32, String> {
@@ -24,9 +28,27 @@ fn check_protocol() -> Result<u32, String> {
     Ok(VERSION)
 }
 
+#[tauri::command]
+async fn project_request(
+    state: tauri::State<'_, WorkerState>,
+    op: String,
+    args: Value,
+) -> Result<Value, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.request(&op, args))
+        .await
+        .map_err(|_| "project task failed".to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![check_protocol])
-        .run(tauri::generate_context!())
-        .expect("desktop runtime failed");
+        .manage(WorkerState::default())
+        .invoke_handler(tauri::generate_handler![check_protocol, project_request])
+        .build(tauri::generate_context!())
+        .expect("desktop runtime failed")
+        .run(|handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                tauri::Manager::state::<WorkerState>(handle).shutdown();
+            }
+        });
 }

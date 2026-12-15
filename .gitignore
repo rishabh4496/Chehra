@@ -38,6 +38,8 @@ exports/
 !apps/desktop/src-tauri/icons/icon.png
 !docs/stages/06/screenshots/
 !docs/stages/06/screenshots/*.png
+!docs/stages/07/screenshots/
+!docs/stages/07/screenshots/*.png
 
 # Tauri generated schemas
 apps/desktop/src-tauri/gen/

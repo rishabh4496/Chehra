@@ -33,12 +33,16 @@ jobs:
           cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
       - name: Rust tests
         run: cargo test --locked
+      - name: Desktop tests
+        run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Desktop build
         run: cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Python syntax
         run: python -m compileall -q scripts workers tests
       - name: Python tests
         run: python -B -m unittest discover -s tests/ipc -v
+      - name: Project lifecycle tests
+        run: python -B -m unittest discover -s tests/project -v
       - name: Scheduler tests
         run: python -B -m unittest discover -s tests/scheduler -v
       - name: Registry tests

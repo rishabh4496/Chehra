@@ -16,9 +16,11 @@ import {
   IconTheme,
   ViewIcon,
 } from "./components/Icons";
-import { Badge, Button, Card, EmptyState } from "./components/Primitives";
+import { Badge, Button, Card, EmptyState, ModalDialog } from "./components/Primitives";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { OnboardingModal, ShortcutsModal } from "./components/OnboardingModal";
+import { useProjectController } from "./project/useProjectController";
+import type { Preferences } from "./project/api";
 import { PREVIEW_PROJECT, REGISTRY_COUNTS, type ProjectSummary } from "./data/studioData";
 import {
   CatalogView,
@@ -55,7 +57,7 @@ export function App() {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [activeProject, setActiveProject] = useState<ProjectSummary | null>(null);
+  const [previewProject, setPreviewProject] = useState<ProjectSummary | null>(null);
   const [viewState, setViewState] = useState<ViewStateMode>("normal");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
@@ -63,6 +65,29 @@ export function App() {
   const [announcement, setAnnouncement] = useState("Chehra workspace ready. Fresh session empty.");
   const [protocolStatus, setProtocolStatus] = useState("Ready to verify local supervisor protocol.");
   const [protocolBusy, setProtocolBusy] = useState(false);
+
+  const applyPreferences = useCallback((prefs: Preferences) => {
+    setTheme(prefs.theme);
+    setDensity(prefs.density);
+    setReducedMotion(prefs.reduced_motion);
+  }, []);
+  const projects = useProjectController({
+    theme,
+    density,
+    reducedMotion,
+    onPreferences: applyPreferences,
+    onAnnounce: setAnnouncement,
+  });
+  const activeProject: ProjectSummary | null = projects.project
+    ? {
+        id: projects.project.project_id,
+        name: projects.project.name,
+        updatedAt: projects.project.dirty ? "unsaved" : "saved",
+        identities: 0,
+        targetFps: 24,
+        path: projects.project.path,
+      }
+    : previewProject;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -152,7 +177,8 @@ export function App() {
         category: "Project",
         keywords: "preview project load demo",
         run: () => {
-          setActiveProject(PREVIEW_PROJECT);
+          if (projects.project) return;
+          setPreviewProject(PREVIEW_PROJECT);
           setViewState("normal");
           setAnnouncement("Loaded design preview session.");
         },
@@ -226,8 +252,14 @@ export function App() {
 
   const sharedProps: WorkspaceSharedProps = {
     activeProject,
+    projects,
     onSelectProject: (proj) => {
-      setActiveProject(proj);
+      if (proj === null && projects.project) {
+        void projects.requestClose();
+        return;
+      }
+      if (projects.project) return;
+      setPreviewProject(proj);
       setAnnouncement(proj ? `Opened project ${proj.name}` : "Closed active project.");
     },
     onNavigate: navigate,
@@ -415,7 +447,7 @@ export function App() {
                 <strong>Design preview:</strong> identities, faceset bins, jobs, timeline and masks
                 shown here are sample data, not a real project. Nothing is saved.
               </span>
-              <Button size="sm" onClick={() => setActiveProject(null)}>
+              <Button size="sm" onClick={() => setPreviewProject(null)}>
                 Close Preview
               </Button>
             </div>
@@ -481,12 +513,54 @@ export function App() {
         onClose={() => setOnboardingOpen(false)}
         onNavigate={navigate}
         onLoadPreview={() => {
-          setActiveProject(PREVIEW_PROJECT);
+          if (projects.project) return;
+          setPreviewProject(PREVIEW_PROJECT);
           setViewState("normal");
           setAnnouncement("Loaded design preview session.");
         }}
       />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <ModalDialog
+        open={projects.recovery.length > 0}
+        title="Unsaved work found"
+        onClose={projects.dismissRecovery}
+      >
+        <p className="card-desc">
+          These projects were not closed cleanly. Recover the unsaved work, or discard it and return to the last
+          saved state. Nothing changes until you choose.
+        </p>
+        <div className="stack-sm">
+          {projects.recovery.map((item) => (
+            <div key={item.path} className="alert">
+              <div className="stack-sm">
+                <strong>{item.name}</strong>
+                <span className="field-hint mono">{item.path}</span>
+              </div>
+              <div className="row-wrap">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={projects.busy || Boolean(projects.project)}
+                  onClick={() => void projects.open(item.path, "recover")}
+                >
+                  Recover
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={projects.busy || Boolean(projects.project)}
+                  onClick={() => void projects.discardRecovery(item.path)}
+                >
+                  Discard
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="row-wrap">
+          <Button onClick={projects.dismissRecovery}>Decide Later</Button>
+        </div>
+      </ModalDialog>
     </div>
   );
 }
