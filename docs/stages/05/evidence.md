@@ -22,3 +22,5 @@ The Windows diagnostic uses the installed NVIDIA driver and selects visible CUDA
 Vendor references for probe interpretation are [NVIDIA System Management Interface](https://docs.nvidia.com/deploy/nvidia-smi/) and [FFmpeg documentation](https://ffmpeg.org/ffmpeg.html).
 
 Changed files include the CUDA adapter, hardware probe, scheduler, tests, the CI scheduler test step and stage records. No input or output token counts were exposed. To roll back, revert the Stage 05 implementation and handoff commits together. Retain the Stage 04 approval. The diagnostic uses temporary outputs.
+
+Implementation commit af978274541dab2a8f434a72a4f27b3ffcafa1b1 and the tracked secret scan returned exit 0.
