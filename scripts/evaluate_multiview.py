@@ -106,7 +106,8 @@ def initial_camera(asset, sample, intr, use=None):
     return cal.CameraExtrinsics(cal.matrix_to_rodrigues(rot), t)
 
 
-def run(config, head, task, signature, signers):
+def prepare(config, head, task, signature, signers):
+    """Consent, signed pins, decoded frames, landmark samples and the train/held-out split, shared by evaluators."""
     cfg = unique_json(bounded_read(config, 16384))
     if (cfg.get("consent") is not True or cfg.get("scope") != "local_fitting_evaluation"
             or cfg.get("same_subject_confirmed") is not True):
@@ -129,6 +130,11 @@ def run(config, head, task, signature, signers):
     h, w = frames.shape[1:3]
     focal = 1.2 * max(w, h)  # shortcut: fixed heuristic focal, replace with a calibrated camera when one exists
     intr = cal.CameraIntrinsics(focal, focal, w / 2, h / 2, w, h)
+    return cfg, pin, full, frames, samples, train, held, intr
+
+
+def run(config, head, task, signature, signers):
+    cfg, pin, full, frames, samples, train, held, intr = prepare(config, head, task, signature, signers)
     runs = []
     for n_shape, n_expr in COMPONENTS:  # every configuration is reported; none is chosen on the held-out views
         asset = full.with_components(n_shape, n_expr)

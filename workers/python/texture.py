@@ -1,0 +1,304 @@
+"""Stage 12: UV texture fusion, mesh-texture rendering and saved identities, NumPy only.
+
+The approved head has no UV layout, so each triangle gets its own square in a generated atlas: no third-party
+layout is used and no two surfaces share texels. Every texel maps to a real point on its triangle, so fusion
+samples genuine geometry everywhere. Colors are fused and rendered in linear light.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import math
+import os
+import sys
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Sequence
+
+import numpy as np
+
+import calibration as cal
+
+SOURCE_UNOBSERVED, SOURCE_SYNTHETIC, SOURCE_GENUINE = 0, 1, 2
+IDENTITY_FORMAT = "chehra-identity-mesh-texture"
+IDENTITY_VERSION = 1
+MAX_MANIFEST_BYTES = 64 * 1024
+MAX_IDENTITY_BYTES = 256 * 1024 * 1024  # a 2048 atlas in float64 is about 135 MB
+
+
+def srgb_to_linear(rgb_u8: np.ndarray) -> np.ndarray:
+    c = np.asarray(rgb_u8, dtype=np.float64) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def linear_to_srgb(lin: np.ndarray) -> np.ndarray:
+    c = np.clip(lin, 0.0, 1.0)
+    s = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
+    return np.round(s * 255.0).astype(np.uint8)
+
+
+@dataclass(frozen=True)
+class Atlas:
+    """One square of cell x cell texels per face; texel (i, j) of face f sits at local (s, t) = (i, j) / (cell - 1)."""
+
+    n_faces: int
+    cols: int
+    cell: int
+
+    @classmethod
+    def for_faces(cls, n_faces: int, size: int) -> "Atlas":
+        cols = math.ceil(math.sqrt(n_faces))
+        if n_faces < 1 or size // cols < 4:
+            raise cal.CalibrationError(f"atlas size {size} is too small for {n_faces} faces")
+        return cls(n_faces, cols, size // cols)
+
+    @property
+    def size(self) -> int:
+        return self.cols * self.cell
+
+    def texels(self) -> tuple[np.ndarray, np.ndarray]:
+        """Face id (-1 unused) and barycentrics for every texel; texels past the hypotenuse clamp onto the triangle."""
+        n = self.cell
+        s, t = np.meshgrid(np.arange(n) / (n - 1), np.arange(n) / (n - 1), indexing="xy")
+        bary = np.stack([1.0 - s - t, s, t], axis=-1)
+        bary = np.maximum(bary, 0.0)
+        bary /= bary.sum(axis=-1, keepdims=True)
+        face = np.full((self.size, self.size), -1, dtype=np.int64)
+        tile = np.zeros((self.size, self.size, 3))
+        for f in range(self.n_faces):
+            r, c = divmod(f, self.cols)
+            face[r * n:(r + 1) * n, c * n:(c + 1) * n] = f
+            tile[r * n:(r + 1) * n, c * n:(c + 1) * n] = bary
+        return face, tile
+
+    def lookup(self, face: np.ndarray, bary: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Texel coordinates (x, y) for points given by face id and barycentrics."""
+        r, c = np.divmod(face, self.cols)
+        return c * self.cell + bary[..., 1] * (self.cell - 1), r * self.cell + bary[..., 2] * (self.cell - 1)
+
+
+def rasterize(verts: np.ndarray, faces: np.ndarray, intr: cal.CameraIntrinsics, ext: cal.CameraExtrinsics):
+    """Z-buffered rasterization at integer pixel centers with perspective-correct barycentrics.
+
+    Returns depth (inf where empty), face id (-1 where empty) and barycentrics, each per pixel."""
+    h, w = intr.height, intr.width
+    uv, z, valid = cal.project_points(verts, intr, ext)
+    depth = np.full((h, w), np.inf)
+    face_id = np.full((h, w), -1, dtype=np.int64)
+    bary = np.zeros((h, w, 3))
+    cam = verts @ ext.rotation_matrix().T + ext.tvec
+    normal = np.cross(cam[faces[:, 1]] - cam[faces[:, 0]], cam[faces[:, 2]] - cam[faces[:, 0]])
+    front = np.sum(normal * -cam[faces[:, 0]], axis=1) > 0  # outward winding: front faces point at the camera
+    for f in np.flatnonzero(front & valid[faces].all(axis=1)):
+        p = uv[faces[f]]
+        x0, x1 = max(math.ceil(p[:, 0].min()), 0), min(math.floor(p[:, 0].max()), w - 1)
+        y0, y1 = max(math.ceil(p[:, 1].min()), 0), min(math.floor(p[:, 1].max()), h - 1)
+        if x0 > x1 or y0 > y1:
+            continue
+        area = (p[1, 0] - p[0, 0]) * (p[2, 1] - p[0, 1]) - (p[2, 0] - p[0, 0]) * (p[1, 1] - p[0, 1])
+        if abs(area) < 1e-12:
+            continue
+        xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+        b1 = ((xs - p[0, 0]) * (p[2, 1] - p[0, 1]) - (p[2, 0] - p[0, 0]) * (ys - p[0, 1])) / area
+        b2 = ((p[1, 0] - p[0, 0]) * (ys - p[0, 1]) - (xs - p[0, 0]) * (p[1, 1] - p[0, 1])) / area
+        b = np.stack([1.0 - b1 - b2, b1, b2], axis=-1)
+        inside = (b >= -1e-9).all(axis=-1)
+        if not inside.any():
+            continue
+        inv_z = b @ (1.0 / z[faces[f]])
+        d = 1.0 / inv_z
+        win = depth[y0:y1 + 1, x0:x1 + 1]
+        hit = inside & (d < win)
+        win[hit] = d[hit]
+        face_id[y0:y1 + 1, x0:x1 + 1][hit] = f
+        bary[y0:y1 + 1, x0:x1 + 1][hit] = (b / z[faces[f]] * d[..., None])[hit]
+    return depth, face_id, bary
+
+
+def bilinear(img: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    h, w = img.shape[:2]
+    x = np.clip(x, 0.0, w - 1.0)
+    y = np.clip(y, 0.0, h - 1.0)
+    x0, y0 = np.minimum(np.floor(x).astype(np.int64), w - 2), np.minimum(np.floor(y).astype(np.int64), h - 2)
+    fx, fy = (x - x0)[..., None], (y - y0)[..., None]
+    return ((img[y0, x0] * (1 - fx) + img[y0, x0 + 1] * fx) * (1 - fy)
+            + (img[y0 + 1, x0] * (1 - fx) + img[y0 + 1, x0 + 1] * fx) * fy)
+
+
+@dataclass(frozen=True)
+class FusionView:
+    image_rgb: np.ndarray            # (H, W, 3) uint8 sRGB
+    intrinsics: cal.CameraIntrinsics
+    extrinsics: cal.CameraExtrinsics
+    expression: np.ndarray
+    genuine: bool = True             # False for synthesized views; they only fill texels no genuine view saw
+
+
+@dataclass(frozen=True)
+class Texture:
+    atlas: Atlas
+    color: np.ndarray        # (S, S, 3) linear RGB
+    confidence: np.ndarray   # (S, S) in [0, 1]: genuine coverage weight; 0 where only synthetic or nothing saw it
+    source: np.ndarray       # (S, S) uint8: SOURCE_UNOBSERVED / SOURCE_SYNTHETIC / SOURCE_GENUINE
+    gains: np.ndarray        # (V, 3) exposure gain applied to each view, relative to the best-covered genuine view
+
+
+def fuse_texture(asset: cal.ParametricHeadAsset, shape: np.ndarray, views: Sequence[FusionView],
+                 atlas_size: int = 1024, depth_tolerance_m: float = 0.002) -> Texture:
+    """Fuse views into the atlas with z-buffer visibility, foreshortening weights and per-view exposure gains."""
+    if not views:
+        raise cal.CalibrationError("Texture fusion needs at least one view")
+    if not any(v.genuine for v in views):
+        raise cal.CalibrationError("Texture fusion needs at least one genuine view")
+    atlas = Atlas.for_faces(len(asset.faces), atlas_size)
+    texel_face, texel_bary = atlas.texels()
+    used = texel_face >= 0
+    tf, tb = texel_face[used], texel_bary[used]
+    samples, weights = [], []
+    for view in views:
+        img = np.asarray(view.image_rgb)
+        if img.shape != (view.intrinsics.height, view.intrinsics.width, 3) or img.dtype != np.uint8:
+            raise cal.CalibrationError("Each view image must be uint8 (H, W, 3) matching its intrinsics")
+        verts = cal.deform_vertices(asset, shape, view.expression)
+        depth, _, _ = rasterize(verts, asset.faces, view.intrinsics, view.extrinsics)
+        tri = verts[asset.faces[tf]]
+        points = np.einsum("nk,nkd->nd", tb, tri)
+        rot = view.extrinsics.rotation_matrix()
+        cam = points @ rot.T + view.extrinsics.tvec
+        uv, z, ok = cal.project_points(points, view.intrinsics, view.extrinsics)
+        normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) @ rot.T
+        cos = np.sum(normal / np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+                     * -cam / np.linalg.norm(cam, axis=1, keepdims=True), axis=1)
+        px, py = np.round(uv[:, 0]).astype(np.int64), np.round(uv[:, 1]).astype(np.int64)
+        inb = ok & (px >= 0) & (px < view.intrinsics.width) & (py >= 0) & (py < view.intrinsics.height)
+        vis = np.zeros(len(tf), dtype=bool)
+        vis[inb] = z[inb] <= depth[py[inb], px[inb]] + depth_tolerance_m
+        w = np.where(vis & (cos > cal.MIN_VISIBLE_COS), cos, 0.0)
+        samples.append(bilinear(srgb_to_linear(img), uv[:, 0], uv[:, 1]).astype(np.float32))
+        weights.append(w)
+    samples, weights = np.stack(samples), np.stack(weights)  # (V, T, 3), (V, T)
+    genuine = np.array([v.genuine for v in views])
+
+    # Exposure: scale each view to the best-covered genuine view, by the median ratio over texels both saw.
+    ref = int(np.argmax(np.where(genuine, weights.sum(axis=1), -1.0)))
+    gains = np.ones((len(views), 3))
+    for i in range(len(views)):
+        both = (weights[i] > 0) & (weights[ref] > 0) & (samples[i] > 1e-4).all(axis=1)  # shortcut: one global gain per view, upgrade to spatial gain if lighting varies across the face
+        if i != ref and both.sum() >= 50:
+            gains[i] = np.clip(np.median(samples[ref][both] / samples[i][both], axis=0), 0.25, 4.0)
+    samples = samples * gains[:, None, :]
+
+    def blend(mask):
+        w = weights * mask[:, None]
+        total = w.sum(axis=0)
+        return np.einsum("vt,vtc->tc", w, samples) / np.maximum(total, 1e-12)[:, None], total
+
+    g_color, g_total = blend(genuine)
+    s_color, s_total = blend(~genuine)
+    color = np.where((g_total > 0)[:, None], g_color, s_color)
+    source = np.where(g_total > 0, SOURCE_GENUINE, np.where(s_total > 0, SOURCE_SYNTHETIC, SOURCE_UNOBSERVED))
+    seen = source != SOURCE_UNOBSERVED
+    if not seen.any():
+        raise cal.CalibrationError("No texel was visible in any view")
+    color[~seen] = np.median(color[seen], axis=0)  # inferred fill, marked unobserved with zero confidence
+
+    out_color = np.zeros((atlas.size, atlas.size, 3))
+    out_conf = np.zeros((atlas.size, atlas.size))
+    out_src = np.zeros((atlas.size, atlas.size), dtype=np.uint8)
+    out_color[used], out_conf[used], out_src[used] = color, np.clip(g_total, 0.0, 1.0), source
+    return Texture(atlas, out_color, out_conf, out_src, gains)
+
+
+def render(asset: cal.ParametricHeadAsset, shape: np.ndarray, expression: np.ndarray, texture: Texture,
+           intr: cal.CameraIntrinsics, ext: cal.CameraExtrinsics) -> dict[str, np.ndarray]:
+    """Mesh-texture render: linear RGB, coverage alpha, depth and per-pixel texture confidence."""
+    if texture.atlas.n_faces != len(asset.faces):
+        raise cal.CalibrationError("Texture atlas does not match the head topology")
+    verts = cal.deform_vertices(asset, shape, expression)
+    depth, face_id, bary = rasterize(verts, asset.faces, intr, ext)
+    hit = face_id >= 0
+    rgb = np.zeros((intr.height, intr.width, 3))
+    conf = np.zeros((intr.height, intr.width))
+    x, y = texture.atlas.lookup(face_id[hit], bary[hit])
+    r, c = np.divmod(face_id[hit], texture.atlas.cols)
+    cell = texture.atlas.cell
+    # Clamp inside the face's own square so bilinear lookups never blend a neighbouring face.
+    x = np.clip(x, c * cell, c * cell + cell - 1)
+    y = np.clip(y, r * cell, r * cell + cell - 1)
+    rgb[hit] = bilinear(texture.color, x, y)
+    conf[hit] = bilinear(texture.confidence[..., None], x, y)[:, 0]
+    return {"rgb": rgb, "alpha": hit.astype(np.float64), "depth": np.where(hit, depth, 0.0), "confidence": conf}
+
+
+def confidence_overlay(rgb_linear: np.ndarray, alpha: np.ndarray, confidence: np.ndarray) -> np.ndarray:
+    """sRGB image where low-confidence surface is tinted magenta in proportion to its uncertainty."""
+    tint = np.array([1.0, 0.0, 1.0])
+    k = (alpha * (1.0 - np.clip(confidence, 0.0, 1.0)) * 0.7)[..., None]
+    return linear_to_srgb(rgb_linear * (1 - k) + tint * k)
+
+
+def save_identity(directory: Path, *, head_sha256: str, shape: np.ndarray, texture: Texture,
+                  provenance: dict) -> Path:
+    """Write identity.npz (no pickle) and identity.json, which pins the npz by SHA-256."""
+    directory.mkdir(parents=True, exist_ok=True)
+    data = directory / "identity.npz"
+    tmp = directory / "identity.npz.tmp"
+    with tmp.open("wb") as f:
+        np.savez(f, shape=np.asarray(shape, dtype=np.float64), color=np.asarray(texture.color, dtype=np.float64),
+                 confidence=np.asarray(texture.confidence, dtype=np.float64), source=texture.source,
+                 gains=texture.gains, atlas=np.array([texture.atlas.n_faces, texture.atlas.cols, texture.atlas.cell]))
+    manifest = {"format": IDENTITY_FORMAT, "version": IDENTITY_VERSION, "head_sha256": head_sha256,
+                "data_sha256": hashlib.sha256(tmp.read_bytes()).hexdigest(), "provenance": provenance}
+    path = directory / "identity.json"
+    path.with_suffix(".json.tmp").write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
+    # The data lands before its manifest, so a crash never leaves a manifest pinning missing or partial data.
+    os.replace(tmp, data)
+    os.replace(path.with_suffix(".json.tmp"), path)
+    return path
+
+
+def load_identity(directory: Path, asset: cal.ParametricHeadAsset, head_sha256: str) -> tuple[np.ndarray, Texture, dict]:
+    """Load a saved identity after checking its format, head pin, data hash, shapes and values.
+
+    The hashed bytes are the bytes parsed, both files must be plain bounded files, and pickle is refused."""
+    scripts = str(cal.ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from model_security import VerificationError, bounded_read
+    try:
+        manifest = json.loads(bounded_read(directory / "identity.json", MAX_MANIFEST_BYTES))
+        raw = bounded_read(directory / "identity.npz", MAX_IDENTITY_BYTES)
+    except (VerificationError, OSError, ValueError) as exc:
+        raise cal.CalibrationError(f"Identity files are unreadable: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise cal.CalibrationError("Identity manifest must be a JSON object")
+    if manifest.get("format") != IDENTITY_FORMAT or manifest.get("version") != IDENTITY_VERSION:
+        raise cal.CalibrationError("Unsupported identity format or version")
+    if manifest.get("head_sha256") != head_sha256:
+        raise cal.CalibrationError("Identity was built for a different head")
+    if hashlib.sha256(raw).hexdigest() != manifest.get("data_sha256"):
+        raise cal.CalibrationError("Identity data does not match its manifest hash")
+    try:
+        with np.load(io.BytesIO(raw), allow_pickle=False) as z:
+            n_faces, cols, cell = (int(v) for v in z["atlas"])
+            shape = cal.ensure_finite(z["shape"], "shape")
+            color = cal.ensure_finite(z["color"], "color")
+            conf = cal.ensure_finite(z["confidence"], "confidence")
+            source, gains = z["source"], cal.ensure_finite(z["gains"], "gains")
+    except (ValueError, KeyError, OSError, zipfile.BadZipFile) as exc:
+        raise cal.CalibrationError(f"Identity data is unreadable: {exc}") from exc
+    if n_faces != len(asset.faces) or cols != math.ceil(math.sqrt(max(n_faces, 1))) or not 4 <= cell <= 64:
+        raise cal.CalibrationError("Identity atlas does not match the head")
+    atlas = Atlas(n_faces, cols, cell)
+    s = atlas.size
+    if (shape.shape != (asset.shapedirs.shape[2],) or color.shape != (s, s, 3) or conf.shape != (s, s)
+            or source.shape != (s, s) or source.dtype != np.uint8 or source.max() > SOURCE_GENUINE
+            or gains.ndim != 2 or gains.shape[1] != 3 or conf.min() < 0 or conf.max() > 1):
+        raise cal.CalibrationError("Identity arrays do not match the head or the atlas")
+    provenance = manifest.get("provenance")
+    if not isinstance(provenance, dict):
+        raise cal.CalibrationError("Identity provenance is missing")
+    return shape, Texture(atlas, color, conf, source, gains), provenance
