@@ -8,3 +8,5 @@
 - Validate authorized images and video locally. Review angle bins, mixed-subject rejection and hash preservation. Keep the fixtures and consent documents outside Git.
 
 Implementation commit 975222c3cbbb41b7cde9b5c4baf26d8e6ecb4227. The staged whitespace and tracked secret checks passed.
+
+Independent review returned **CHANGES REQUIRED** ([review.md](docs/stages/08/review.md)): the live detector path is untested, runtime dependencies are not supply-chain qualified, and real authorized fixtures are still missing. Do not advance to Stage 09.

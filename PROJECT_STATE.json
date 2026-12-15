@@ -2,7 +2,7 @@
   "schema_version": 1,
   "stage": "08",
   "status": "BLOCKED",
-  "review": "PENDING",
+  "review": "CHANGES_REQUIRED",
   "commit": "975222c3cbbb41b7cde9b5c4baf26d8e6ecb4227",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -20,7 +20,7 @@
   },
   "next_stage": "09",
   "advance_allowed": false,
-  "review_record": null,
+  "review_record": "docs/stages/08/review.md",
   "previous_stage": {
     "stage": "07",
     "commit": "9b394076e2a05b2c9689c6d2cb03078be20bb154",
@@ -38,8 +38,9 @@
   "evidence": "docs/stages/08/evidence.md",
   "reviewer": {
     "preferred": "Sonnet High",
-    "actual": null,
-    "verdict": null
+    "actual": "Claude Sonnet 5.5 (effort unverified)",
+    "verdict": "CHANGES_REQUIRED",
+    "record": "docs/stages/08/review.md"
   },
   "validation": {
     "synthetic_reference_tests_passed": 5,
