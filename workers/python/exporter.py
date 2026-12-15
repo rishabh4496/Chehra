@@ -378,7 +378,8 @@ def _encode_segment(
         extra_rate_args = ["-fps_mode", "passthrough", "-video_track_timescale", "1000"] if cfg.codec != "prores-mov" else ["-fps_mode", "passthrough"]
 
     cmd = [
-        ffmpeg_bin, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+        # -loglevel error keeps unread stderr small; encoder chatter (x265) otherwise fills the pipe and deadlocks stdin writes.
+        ffmpeg_bin, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-s", f"{cfg.width}x{cfg.height}", "-r", input_rate,
         "-i", "pipe:0",
         "-vf", ",".join(vf_parts),
@@ -387,7 +388,7 @@ def _encode_segment(
         "-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-colorspace", "bt709",
         str(tmp_seg),
     ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         assert proc.stdin is not None
         for fr in frames:
