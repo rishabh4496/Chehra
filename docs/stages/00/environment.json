@@ -1,0 +1,69 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "logical_cpus": 32,
+  "physical_memory_bytes": 34028146688,
+  "workspace_disk_bytes": {
+    "total": 461356658688,
+    "free": 150180921344
+  },
+  "tools": {
+    "codex": {
+      "exit_code": 0,
+      "output": "codex-cli 0.167.1"
+    },
+    "claude": {
+      "exit_code": 0,
+      "output": "2.1.316 (Claude Code)"
+    },
+    "agy": {
+      "exit_code": 0,
+      "output": "1.5.6"
+    },
+    "git": {
+      "exit_code": 0,
+      "output": "git version 2.56.1.windows.2"
+    },
+    "python": {
+      "exit_code": 0,
+      "output": "Python 3.15.2"
+    },
+    "node": {
+      "exit_code": 0,
+      "output": "v26.13.0"
+    },
+    "rustc": {
+      "exit_code": 0,
+      "output": "rustc 1.98.1 (48a229cea 2026-09-01)"
+    },
+    "cargo": {
+      "exit_code": 0,
+      "output": "cargo 1.98.1 (797e8a9bc 2026-08-05)"
+    },
+    "ffmpeg": {
+      "exit_code": 0,
+      "output": "ffmpeg version 2026-05-13-git-a327bc0561-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers"
+    },
+    "ffprobe": {
+      "exit_code": 0,
+      "output": "ffprobe version 2026-05-13-git-a327bc0561-full_build-www.gyan.dev Copyright (c) 2007-2026 the FFmpeg developers"
+    },
+    "nvidia-smi": {
+      "exit_code": 0,
+      "output": "NVIDIA GeForce RTX 4070, 621.40, 12282 MiB"
+    }
+  },
+  "path_presence": {
+    "py": true,
+    "npm": true,
+    "gemini": false,
+    "playwright": true,
+    "uv": false,
+    "cmake": false,
+    "cl": false,
+    "msbuild": false,
+    "nsys": false,
+    "osv-scanner": false,
+    "syft": false
+  }
+}

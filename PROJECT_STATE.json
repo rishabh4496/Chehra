@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "stage": "00",
+  "status": "BLOCKED",
+  "review": "PENDING",
+  "commit": null,
+  "spec": {
+    "name": "Chehra_Final_Development_Playbook_V2.md",
+    "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
+    "revision": "2.0"
+  },
+  "blockers": [
+    "Git index write denied while staging Stage 00 (.git/index.lock, exit 128).",
+    "Independent Stage 00 review pending."
+  ],
+  "next_stage": "01",
+  "advance_allowed": false,
+  "token_usage": null,
+  "worktree": {
+    "owner": "Current Codex Stage 00 session",
+    "path": "G:\\pinokio\\api\\Chehra",
+    "branch": "main"
+  },
+  "evidence": "docs/stages/00/evidence.md",
+  "validation": {
+    "charter_tests_passed": 8,
+    "command": "python -m unittest discover -s tests/charter -v",
+    "exit_code": 0
+  }
+}
