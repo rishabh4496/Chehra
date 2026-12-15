@@ -12,6 +12,7 @@
 | Plugin activation and bootstrap checks | [SKILLS_LOCK.md](SKILLS_LOCK.md), [Stage 01 evidence](docs/stages/01/evidence.md) |
 | Model allowlist, licenses, SBOM, notices | [registry/models.json](registry/models.json), [Stage 02 audit](docs/stages/02/audit.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), `scripts/models.py` |
 | Installer trust, quarantine, audit and tests | [Stage 03 audit](docs/stages/03/audit.md), [Stage 03 evidence](docs/stages/03/evidence.md), [Stage 03 review](docs/stages/03/review.md) |
+| Foundation and IPC | [Stage 04 evidence](docs/stages/04/evidence.md), [dependency audit](docs/stages/04/dependencies.md), [IPC schema](packages/contracts/ipc.schema.json) |
 | Charter approval and hardware | [Stage 00 review](docs/stages/00/review.md), [Stage 00 evidence](docs/stages/00/evidence.md) |
 | Full specification | Library ID in PROJECT_STATE.json, sections 1–12 |
 

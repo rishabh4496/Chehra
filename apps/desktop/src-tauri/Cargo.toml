@@ -1,0 +1,14 @@
+[package]
+name = "chehra-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "=2.2.0", features = [] }
+
+[dependencies]
+tauri = { version = "=2.5.1", features = [] }
+chehra-contracts = { path = "../../../packages/contracts" }
+serde_json = "=1.0.149"
+rand = "=0.8.5"

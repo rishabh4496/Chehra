@@ -33,3 +33,6 @@ exports/
 
 # Local download cache (model bytes never enter Git)
 .cache/
+
+# Original desktop application icon
+!apps/desktop/src-tauri/icons/icon.png

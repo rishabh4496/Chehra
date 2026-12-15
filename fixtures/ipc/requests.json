@@ -1,0 +1,47 @@
+[
+  {
+    "name": "unsupported_version",
+    "request": {
+      "version": 2,
+      "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "kind": "hello",
+      "payload": {
+        "versions": [
+          1
+        ]
+      }
+    },
+    "accepted": false
+  },
+  {
+    "name": "valid_hello",
+    "request": {
+      "version": 1,
+      "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "kind": "hello",
+      "payload": {
+        "versions": [
+          1
+        ]
+      }
+    },
+    "accepted": true
+  },
+  {
+    "name": "wrong_token",
+    "request": {
+      "version": 1,
+      "token": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "kind": "hello",
+      "payload": {
+        "versions": [
+          1
+        ]
+      }
+    },
+    "accepted": false
+  }
+]
