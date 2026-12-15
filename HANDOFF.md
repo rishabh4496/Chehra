@@ -1,5 +1,7 @@
 # Stage 07 handoff
 
-**AWAITING_REVIEW.** Current owner Codex, GPT-6.2 Sol, for the correction. Branch `stage/07-project-lifecycle`, worktree `G:\workspace\Chehra-stage07-reviewed`.
+**COMPLETE.** Independent re-review approved `9b394076e2a05b2c9689c6d2cb03078be20bb154`. Stage 08 is eligible.
 
-Review the [correction evidence](docs/stages/07/fix.md) against the [original findings](docs/stages/07/review.md). The Stage 06 [independent re-review](docs/stages/06/re-review.md) is recorded. Stage 08 remains gated.
+Owner Codex GPT-6.2 Sol. Branch `stage/07-project-lifecycle`. Worktree `G:\workspace\Chehra-stage07-reviewed`.
+
+Read the [re-review](docs/stages/07/re-review.md), [fix evidence](docs/stages/07/fix.md) and [Stage 06 approval](docs/stages/06/re-review.md).
