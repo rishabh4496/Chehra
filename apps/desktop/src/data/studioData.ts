@@ -1,3 +1,5 @@
+import registryJson from "../../../../registry/models.json";
+
 export interface ProjectSummary {
   id: string;
   name: string;
@@ -48,24 +50,15 @@ export interface JobEntry {
   note: string;
 }
 
-export const RECENT_PROJECTS: readonly ProjectSummary[] = [
-  {
-    id: "proj-stage06-preview",
-    name: "Studio Rig Calibration (Design Preview)",
-    updatedAt: "2026-12-15 16:00",
-    identities: 2,
-    targetFps: 24,
-    path: "projects/studio-rig-calibration.chehra",
-  },
-  {
-    id: "proj-archive-clip",
-    name: "Dual-Person Occlusion Fixture",
-    updatedAt: "2026-12-14 19:40",
-    identities: 1,
-    targetFps: 24,
-    path: "projects/dual-person-occlusion.chehra",
-  },
-];
+// Sample data below exists only for the explicit "design preview" session. It is never shown otherwise.
+export const PREVIEW_PROJECT: ProjectSummary = {
+  id: "proj-design-preview",
+  name: "Design Preview Session (sample data)",
+  updatedAt: "not saved",
+  identities: 3,
+  targetFps: 24,
+  path: "in-memory sample, nothing written to disk",
+};
 
 export const PREVIEW_IDENTITIES: readonly IdentityRecord[] = [
   {
@@ -136,68 +129,35 @@ export function buildPilotPoseBins(): PoseBinRecord[] {
   return bins;
 }
 
-export const MODEL_REGISTRY_SUMMARY: readonly ModelRegistryEntry[] = [
-  {
-    id: "mediapipe-face-landmarker",
-    name: "MediaPipe Face Landmarker",
-    version: "float16/1",
-    license: "Apache-2.0",
-    sha256Prefix: "64184e229b26",
-    sizeLabel: "3,758,596 B",
-    status: "approved",
-    reason: "Approved in Stage 02/03; requires signed manifest verification on install.",
-  },
-  {
-    id: "mediapipe-hand-landmarker",
-    name: "MediaPipe Hand Landmarker",
-    version: "float16/1",
-    license: "Apache-2.0",
-    sha256Prefix: "fbc2a30080c3",
-    sizeLabel: "7,819,105 B",
-    status: "approved",
-    reason: "Approved in Stage 02/03 for hand-occlusion tracking.",
-  },
-  {
-    id: "flame-2023-open",
-    name: "FLAME 2023 Open (flame2023_Open.pkl)",
-    version: "unverified",
-    license: "CC-BY-4.0 + restrictions",
-    sha256Prefix: "unverified",
-    sizeLabel: "Pending account download",
-    status: "quarantined",
-    reason: "Quarantined pending legal review of provider use restrictions (Stage 02).",
-  },
-  {
-    id: "sam2.1-hiera-small",
-    name: "SAM 2.1 Hiera Small",
-    version: "092824",
-    license: "Apache-2.0 (SA-1B unresolved)",
-    sha256Prefix: "6d1aa6f30de5",
-    sizeLabel: "184,416,285 B",
-    status: "quarantined",
-    reason: "Quarantined: SA-1B training data commercial clearance unresolved.",
-  },
-  {
-    id: "depth-anything-v2-small",
-    name: "Depth Anything V2 Small",
-    version: "5426e4f0",
-    license: "Apache-2.0 (teacher unresolved)",
-    sha256Prefix: "3152477ce0d8",
-    sizeLabel: "99,173,660 B",
-    status: "quarantined",
-    reason: "Quarantined pending legal review of synthetic teacher dataset terms.",
-  },
-  {
-    id: "raft-small-c-t-v2",
-    name: "Torchvision RAFT small C_T_V2",
-    version: "excluded",
-    license: "Research-only training data",
-    sha256Prefix: "blocked",
-    sizeLabel: "4,006,189 B",
-    status: "rejected",
-    reason: "Rejected in Stage 02 procurement audit; excluded from distribution.",
-  },
-];
+interface RegistryArtifact {
+  id: string;
+  name: string;
+  status: ModelRegistryEntry["status"];
+  reason: string;
+  revision?: string | null;
+  sha256?: string | null;
+  size?: number | null;
+  license?: { spdx?: string | null } | null;
+}
+
+export const MODEL_REGISTRY_SUMMARY: readonly ModelRegistryEntry[] = (
+  registryJson.artifacts as RegistryArtifact[]
+).map((a) => ({
+  id: a.id,
+  name: a.name,
+  version: a.revision ?? "unrecorded",
+  license: a.license?.spdx ?? "No permissive license recorded",
+  sha256Prefix: a.sha256 ? a.sha256.slice(0, 12) : "none recorded",
+  sizeLabel: a.size ? `${a.size.toLocaleString("en-US")} B` : "unknown",
+  status: a.status,
+  reason: a.reason,
+}));
+
+export const REGISTRY_COUNTS = {
+  approved: MODEL_REGISTRY_SUMMARY.filter((m) => m.status === "approved").length,
+  quarantined: MODEL_REGISTRY_SUMMARY.filter((m) => m.status === "quarantined").length,
+  rejected: MODEL_REGISTRY_SUMMARY.filter((m) => m.status === "rejected").length,
+} as const;
 
 export const INITIAL_JOBS: readonly JobEntry[] = [
   {

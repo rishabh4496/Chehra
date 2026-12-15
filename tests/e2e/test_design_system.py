@@ -1,4 +1,5 @@
 """Stage 06 Playwright UI verification: keyboard, contrast, states, and responsive screenshots."""
+import json
 import os
 import socket
 import subprocess
@@ -12,6 +13,9 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP_DIR = ROOT / "apps" / "desktop"
 SCREENSHOT_DIR = ROOT / "docs" / "stages" / "06" / "screenshots"
+
+REGISTRY = json.loads((ROOT / "registry" / "models.json").read_text(encoding="utf-8"))
+SAMPLE_MARKERS = ("Consent Verified", "Authorized Rig", "job-104", "Frame 120", "Frame 0214", "Dual-Person")
 
 EXPECTED_VIEWS = [
     ("Alt+1", "Project Dashboard"),
@@ -165,6 +169,44 @@ class DesignSystemE2ETests(unittest.TestCase):
         except subprocess.TimeoutExpired:
             cls.server.kill()
 
+    def audit_view(self, page, heading: str, theme: str) -> None:
+        # No horizontal overflow at 1280x720
+        overflow = page.evaluate(
+            "document.documentElement.scrollWidth > window.innerWidth"
+        )
+        self.assertFalse(overflow, f"Horizontal overflow on {heading} ({theme})")
+
+        # Every enabled button and form control has an accessible name
+        a11y_audit = page.evaluate(
+            r"""() => {
+              const bad = [];
+              const resolveLabelledBy = (el) => {
+                const ids = (el.getAttribute('aria-labelledby') || '').trim().split(/\s+/).filter(Boolean);
+                return ids.map((id) => document.getElementById(id)?.innerText || '').join(' ').trim();
+              };
+              for (const btn of document.querySelectorAll('button')) {
+                const label = (btn.getAttribute('aria-label') || resolveLabelledBy(btn) || btn.innerText || '').trim();
+                if (!label) bad.push('unnamed button');
+              }
+              for (const inp of document.querySelectorAll('input, select')) {
+                const id = inp.id;
+                const hasLabel = (id && document.querySelector(`label[for="${id}"]`)) || inp.getAttribute('aria-label') || resolveLabelledBy(inp);
+                if (!hasLabel) bad.push(`unlabeled ${inp.tagName}#${id}`);
+              }
+              return bad;
+            }"""
+        )
+        self.assertEqual(a11y_audit, [], f"A11y audit issues on {heading}: {a11y_audit}")
+
+        # WCAG contrast check across visible text
+        contrast = page.evaluate(CONTRAST_SCRIPT)
+        self.assertGreater(contrast["checked"], 10)
+        self.assertEqual(
+            contrast["failures"],
+            [],
+            f"Contrast failures on {heading} ({theme}): {contrast['failures']}",
+        )
+
     def test_keyboard_contrast_views_and_screenshots(self) -> None:
         console_errors: list[str] = []
         page_errors: list[str] = []
@@ -225,42 +267,7 @@ class DesignSystemE2ETests(unittest.TestCase):
                     page.keyboard.press(shortcut)
                     self.assertEqual(page.locator("h1.stage-title").inner_text(), heading)
 
-                    # No horizontal overflow at 1280x720
-                    overflow = page.evaluate(
-                        "document.documentElement.scrollWidth > window.innerWidth"
-                    )
-                    self.assertFalse(overflow, f"Horizontal overflow on {heading} ({theme})")
-
-                    # Every enabled button and form control has an accessible name
-                    a11y_audit = page.evaluate(
-                        r"""() => {
-                          const bad = [];
-                          const resolveLabelledBy = (el) => {
-                            const ids = (el.getAttribute('aria-labelledby') || '').trim().split(/\s+/).filter(Boolean);
-                            return ids.map((id) => document.getElementById(id)?.innerText || '').join(' ').trim();
-                          };
-                          for (const btn of document.querySelectorAll('button')) {
-                            const label = (btn.getAttribute('aria-label') || resolveLabelledBy(btn) || btn.innerText || '').trim();
-                            if (!label) bad.push('unnamed button');
-                          }
-                          for (const inp of document.querySelectorAll('input, select')) {
-                            const id = inp.id;
-                            const hasLabel = (id && document.querySelector(`label[for="${id}"]`)) || inp.getAttribute('aria-label') || resolveLabelledBy(inp);
-                            if (!hasLabel) bad.push(`unlabeled ${inp.tagName}#${id}`);
-                          }
-                          return bad;
-                        }"""
-                    )
-                    self.assertEqual(a11y_audit, [], f"A11y audit issues on {heading}: {a11y_audit}")
-
-                    # WCAG contrast check across visible text
-                    contrast = page.evaluate(CONTRAST_SCRIPT)
-                    self.assertGreater(contrast["checked"], 10)
-                    self.assertEqual(
-                        contrast["failures"],
-                        [],
-                        f"Contrast failures on {heading} ({theme}): {contrast['failures']}",
-                    )
+                    self.audit_view(page, heading, theme)
 
             # 4. Verify Empty / Loading / Error state transitions on Dashboard
             page.keyboard.press("Alt+1")
@@ -271,6 +278,58 @@ class DesignSystemE2ETests(unittest.TestCase):
             self.assertTrue(page.locator('[role="alert"]').is_visible())
             page.get_by_role("button", name="Recover normal state").click()
             self.assertIn("No project open", page.locator("main").inner_text())
+
+            # 4b. Fresh launch must show no fabricated sample data in project-scoped views
+            page.keyboard.press("Alt+1")
+            self.assertTrue(page.get_by_role("button", name="Create Local Project").is_disabled())
+            for shortcut, heading in (
+                ("Alt+2", "Identity Library"),
+                ("Alt+3", "Faceset Studio"),
+                ("Alt+5", "Timeline"),
+                ("Alt+6", "Masks & Protection"),
+                ("Alt+8", "Jobs & Queue"),
+            ):
+                page.keyboard.press(shortcut)
+                self.assertEqual(page.locator("h1.stage-title").inner_text(), heading)
+                text = page.locator("main").inner_text()
+                self.assertIn("No project open", text, heading)
+                for fake in SAMPLE_MARKERS:
+                    self.assertNotIn(fake, text, f"{heading} shows sample data on fresh launch")
+
+            # 4c. Model Manager reflects registry/models.json exactly
+            page.keyboard.press("Alt+7")
+            counts = {"approved": 0, "quarantined": 0, "rejected": 0}
+            for art in REGISTRY["artifacts"]:
+                counts[art["status"]] += 1
+            expected = f"{counts['approved']} Approved · {counts['quarantined']} Quarantined · {counts['rejected']} Rejected"
+            self.assertIn(expected, page.locator("main").inner_text())
+            self.assertEqual(page.locator("main table tbody tr").count(), len(REGISTRY["artifacts"]))
+
+            # 4d. Design preview is explicit, labelled, closable, and audited in both themes
+            page.keyboard.press("Alt+1")
+            page.get_by_role("button", name="Load Design Preview Session").click()
+            self.assertIn("sample data", page.locator("main").inner_text().lower())
+            for theme in ("dark", "light"):
+                if page.evaluate("document.documentElement.getAttribute('data-theme')") != theme:
+                    page.keyboard.press("Alt+t")
+                for shortcut, heading in (
+                    ("Alt+2", "Identity Library"),
+                    ("Alt+3", "Faceset Studio"),
+                    ("Alt+5", "Timeline"),
+                    ("Alt+6", "Masks & Protection"),
+                    ("Alt+8", "Jobs & Queue"),
+                ):
+                    page.keyboard.press(shortcut)
+                    self.assertEqual(page.locator("h1.stage-title").inner_text(), heading)
+                    self.assertIn("Design preview:", page.locator("main").inner_text())
+                    self.audit_view(page, heading, theme)
+            page.keyboard.press("Alt+5")
+            self.assertEqual(page.get_by_role("button", name="Play Preview").count(), 0)
+            page.get_by_role("button", name="Close Preview").click()
+            self.assertIn("No project open", page.locator("main").inner_text())
+            if page.evaluate("document.documentElement.getAttribute('data-theme')") != "dark":
+                page.keyboard.press("Alt+t")
+            page.keyboard.press("Alt+1")
 
             # 5. Screenshots at 1920x1080 (Dark 3D Viewport + Light Component Catalog)
             page.set_viewport_size({"width": 1920, "height": 1080})

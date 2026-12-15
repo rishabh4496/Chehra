@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   WORKSPACE_VIEWS,
@@ -16,10 +16,10 @@ import {
   IconTheme,
   ViewIcon,
 } from "./components/Icons";
-import { Badge, Button, Card } from "./components/Primitives";
+import { Badge, Button, Card, EmptyState } from "./components/Primitives";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { OnboardingModal, ShortcutsModal } from "./components/OnboardingModal";
-import { RECENT_PROJECTS, type ProjectSummary } from "./data/studioData";
+import { PREVIEW_PROJECT, REGISTRY_COUNTS, type ProjectSummary } from "./data/studioData";
 import {
   CatalogView,
   DashboardView,
@@ -106,24 +106,6 @@ export function App() {
     }
   }, []);
 
-  const createProject = useCallback((name: string) => {
-    const slug = name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "") || "session";
-    const created: ProjectSummary = {
-      id: `proj-${Date.now()}`,
-      name,
-      updatedAt: "Just created",
-      identities: 0,
-      targetFps: 24,
-      path: `projects/${slug}.chehra`,
-    };
-    setActiveProject(created);
-    setViewState("normal");
-    setAnnouncement(`Created local project ${name}`);
-  }, []);
-
   const commands: PaletteCommand[] = useMemo(
     () => [
       ...WORKSPACE_VIEWS.map((view) => ({
@@ -170,7 +152,7 @@ export function App() {
         category: "Project",
         keywords: "preview project load demo",
         run: () => {
-          setActiveProject(RECENT_PROJECTS[0]);
+          setActiveProject(PREVIEW_PROJECT);
           setViewState("normal");
           setAnnouncement("Loaded design preview session.");
         },
@@ -248,7 +230,6 @@ export function App() {
       setActiveProject(proj);
       setAnnouncement(proj ? `Opened project ${proj.name}` : "Closed active project.");
     },
-    onCreateProject: createProject,
     onNavigate: navigate,
     onAnnounce: setAnnouncement,
     protocolStatus,
@@ -266,24 +247,46 @@ export function App() {
     onOpenPalette: () => setPaletteOpen(true),
   };
 
+  const isPreview = activeProject?.id === PREVIEW_PROJECT.id;
+
+  // Sample data is shown only in the explicit design preview; otherwise say why the view is empty.
+  function sampleOnly(label: string, node: ReactElement) {
+    if (isPreview) return node;
+    return (
+      <EmptyState
+        title={activeProject ? `No ${label} yet` : "No project open"}
+        body={
+          activeProject
+            ? `${activeProject.name} has no ${label} yet. This view fills in as later pipeline stages land.`
+            : `Open a project to see ${label}. Sample data appears only in the design preview session.`
+        }
+        action={
+          <Button variant="primary" onClick={() => navigate("dashboard")}>
+            Go to Project Dashboard
+          </Button>
+        }
+      />
+    );
+  }
+
   function renderActiveView() {
     switch (activeView) {
       case "dashboard":
         return <DashboardView {...sharedProps} />;
       case "identities":
-        return <IdentityLibraryView {...sharedProps} />;
+        return sampleOnly("identities", <IdentityLibraryView {...sharedProps} />);
       case "faceset":
-        return <FacesetStudioView {...sharedProps} />;
+        return sampleOnly("faceset bins", <FacesetStudioView {...sharedProps} />);
       case "viewport":
         return <Viewport3DView {...sharedProps} />;
       case "timeline":
-        return <TimelineView {...sharedProps} />;
+        return sampleOnly("timeline media", <TimelineView {...sharedProps} />);
       case "masks":
-        return <MasksView />;
+        return sampleOnly("protection masks", <MasksView />);
       case "models":
         return <ModelManagerView />;
       case "jobs":
-        return <JobsView onAnnounce={setAnnouncement} />;
+        return sampleOnly("jobs", <JobsView onAnnounce={setAnnouncement} />);
       case "diagnostics":
         return <DiagnosticsView {...sharedProps} />;
       case "export":
@@ -406,6 +409,17 @@ export function App() {
             </div>
           </header>
 
+          {isPreview && (
+            <div className="alert" role="status">
+              <span>
+                <strong>Design preview:</strong> identities, faceset bins, jobs, timeline and masks
+                shown here are sample data, not a real project. Nothing is saved.
+              </span>
+              <Button size="sm" onClick={() => setActiveProject(null)}>
+                Close Preview
+              </Button>
+            </div>
+          )}
           {renderActiveView()}
 
           <div className="sr-only" role="status" aria-live="polite">
@@ -430,7 +444,9 @@ export function App() {
                 </div>
                 <div className="row-wrap" style={{ justifyContent: "space-between" }}>
                   <span className="field-label">Registry Allowlist</span>
-                  <Badge tone="warning">2 Approved / 3 Quarantined</Badge>
+                  <Badge tone="warning">
+                    {REGISTRY_COUNTS.approved} Approved / {REGISTRY_COUNTS.quarantined} Quarantined / {REGISTRY_COUNTS.rejected} Rejected
+                  </Badge>
                 </div>
               </div>
               <Button size="sm" onClick={() => navigate("catalog")}>
@@ -465,7 +481,7 @@ export function App() {
         onClose={() => setOnboardingOpen(false)}
         onNavigate={navigate}
         onLoadPreview={() => {
-          setActiveProject(RECENT_PROJECTS[0]);
+          setActiveProject(PREVIEW_PROJECT);
           setViewState("normal");
           setAnnouncement("Loaded design preview session.");
         }}

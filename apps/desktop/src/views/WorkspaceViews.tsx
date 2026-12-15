@@ -22,7 +22,8 @@ import {
   INITIAL_JOBS,
   MODEL_REGISTRY_SUMMARY,
   PREVIEW_IDENTITIES,
-  RECENT_PROJECTS,
+  PREVIEW_PROJECT,
+  REGISTRY_COUNTS,
   STAGE05_HARDWARE_REF,
   buildPilotPoseBins,
   type JobEntry,
@@ -34,7 +35,6 @@ import { ViewportCanvas, type RenderPassId } from "./ViewportCanvas";
 export interface WorkspaceSharedProps {
   activeProject: ProjectSummary | null;
   onSelectProject: (project: ProjectSummary | null) => void;
-  onCreateProject: (name: string) => void;
   onNavigate: (view: WorkspaceViewId) => void;
   onAnnounce: (msg: string) => void;
   protocolStatus: string;
@@ -82,9 +82,6 @@ function StateToolbar({
 
 /* 1. Project Dashboard */
 export function DashboardView(props: WorkspaceSharedProps) {
-  const [newName, setNewName] = useState("");
-  const [nameError, setNameError] = useState<string | null>(null);
-
   if (props.viewState === "loading") {
     return (
       <LoadingState
@@ -128,13 +125,13 @@ export function DashboardView(props: WorkspaceSharedProps) {
       {!props.activeProject || props.viewState === "empty" ? (
         <EmptyState
           title="No project open"
-          body="Create a new project or explicitly choose a recent session below. Fresh launches always remain empty until you act."
+          body="Project creation arrives in Stage 07. For now, open the labelled design preview to review layouts. Fresh launches always stay empty until you act."
           action={
             <>
               <Button
                 variant="primary"
                 onClick={() => {
-                  props.onSelectProject(RECENT_PROJECTS[0]);
+                  props.onSelectProject(PREVIEW_PROJECT);
                   props.onSetViewState("normal");
                 }}
               >
@@ -166,52 +163,17 @@ export function DashboardView(props: WorkspaceSharedProps) {
       <div className="grid-2col">
         <Card
           title="New Project"
-          description="Initialize an isolated project directory without touching prior sessions."
+          description="Project creation is not available until Stage 07 adds project storage."
         >
-          <form
-            className="stack-sm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const trimmed = newName.trim();
-              if (!trimmed) {
-                setNameError("Enter a project name before creating a session.");
-                return;
-              }
-              setNameError(null);
-              props.onCreateProject(trimmed);
-              setNewName("");
-            }}
-          >
-            <div className="field">
-              <label htmlFor="new-project-name" className="field-label">
-                Project Name
-              </label>
-              <input
-                id="new-project-name"
-                className="input"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g., Stage 07 Interview Rig"
-                aria-invalid={nameError ? "true" : "false"}
-              />
-              {nameError && (
-                <span className="disabled-note" role="alert">
-                  {nameError}
-                </span>
-              )}
-            </div>
-            <div className="row-wrap">
-              <Button type="submit" variant="primary">
-                Create Local Project
-              </Button>
-              <Button
-                disabled={props.protocolBusy}
-                onClick={props.onCheckProtocol}
-              >
-                {props.protocolBusy ? "Checking IPC…" : "Check Local Protocol"}
-              </Button>
-            </div>
-          </form>
+          <div className="stack-sm">
+            <DisabledControl
+              label="Create Local Project"
+              reason="Project storage ships in Stage 07; nothing can be written to disk yet."
+            />
+            <Button disabled={props.protocolBusy} onClick={props.onCheckProtocol}>
+              {props.protocolBusy ? "Checking IPC…" : "Check Local Protocol"}
+            </Button>
+          </div>
           <p className="field-hint" role="status" aria-live="polite">
             {props.protocolStatus}
           </p>
@@ -219,26 +181,25 @@ export function DashboardView(props: WorkspaceSharedProps) {
 
         <Card
           title="Explicit Recent Projects"
-          description="Select a project manually to open it; recent entries are never auto-loaded."
+          description="Recent entries are never auto-loaded."
         >
           <div className="stack-sm">
-            {RECENT_PROJECTS.map((proj) => (
-              <div key={proj.id} className="alert">
-                <div className="stack-sm">
-                  <strong>{proj.name}</strong>
-                  <span className="field-hint mono">
-                    {proj.path} · {proj.updatedAt}
-                  </span>
-                </div>
-                <Button
-                  size="sm"
-                  variant={props.activeProject?.id === proj.id ? "secondary" : "default"}
-                  onClick={() => props.onSelectProject(proj)}
-                >
-                  {props.activeProject?.id === proj.id ? "Active" : "Open"}
-                </Button>
+            <p className="field-hint">
+              No recent projects. A persisted list arrives with Stage 07; nothing is auto-opened.
+            </p>
+            <div className="alert">
+              <div className="stack-sm">
+                <strong>{PREVIEW_PROJECT.name}</strong>
+                <span className="field-hint">Sample data for design review only.</span>
               </div>
-            ))}
+              <Button
+                size="sm"
+                variant={props.activeProject?.id === PREVIEW_PROJECT.id ? "secondary" : "default"}
+                onClick={() => props.onSelectProject(PREVIEW_PROJECT)}
+              >
+                {props.activeProject?.id === PREVIEW_PROJECT.id ? "Active" : "Open Preview"}
+              </Button>
+            </div>
           </div>
         </Card>
       </div>
@@ -750,7 +711,6 @@ export function Viewport3DView(props: WorkspaceSharedProps) {
 /* 5. Timeline */
 export function TimelineView(props: WorkspaceSharedProps) {
   const [frame, setFrame] = useState(120);
-  const [playing, setPlaying] = useState(false);
   const [targetSubject, setTargetSubject] = useState("subject-1");
   const totalFrames = 480;
 
@@ -766,16 +726,6 @@ export function TimelineView(props: WorkspaceSharedProps) {
         }
       >
         <div className="row-wrap">
-          <Button
-            variant="primary"
-            aria-pressed={playing}
-            onClick={() => {
-              setPlaying((p) => !p);
-              props.onAnnounce(playing ? "Timeline paused." : "Timeline playing preview.");
-            }}
-          >
-            {playing ? "Pause" : "Play Preview"}
-          </Button>
           <Button onClick={() => setFrame((f) => Math.max(0, f - 1))}>Step Back −1f</Button>
           <Button onClick={() => setFrame((f) => Math.min(totalFrames, f + 1))}>
             Step Forward +1f
@@ -942,7 +892,10 @@ export function ModelManagerView() {
           Backed by <span className="mono">registry/models.json</span> and Stage 03 Ed25519 signed
           manifest policy. Quarantined and rejected assets cannot be enabled.
         </span>
-        <Badge tone="success">2 Approved · 3 Quarantined · 1 Rejected</Badge>
+        <Badge tone="success">
+          {REGISTRY_COUNTS.approved} Approved · {REGISTRY_COUNTS.quarantined} Quarantined ·{" "}
+          {REGISTRY_COUNTS.rejected} Rejected
+        </Badge>
       </div>
 
       <Card title="Model Registry & Procurement Status">
@@ -1028,11 +981,11 @@ export function JobsView({ onAnnounce }: { onAnnounce: (msg: string) => void }) 
     setJobs((prev) =>
       prev.map((j) =>
         j.id === id
-          ? { ...j, status: "cancelled", note: "Cancelled safely; prior project output preserved." }
+          ? { ...j, status: "cancelled", note: "Sample job cancelled in the design preview; no worker is attached." }
           : j
       )
     );
-    onAnnounce(`Job ${id} cancelled safely.`);
+    onAnnounce(`Sample job ${id} cancelled.`);
   }
 
   function retryJob(id: string) {
@@ -1045,19 +998,19 @@ export function JobsView({ onAnnounce }: { onAnnounce: (msg: string) => void }) 
               device: "CPU Fallback",
               vramMb: 0,
               progress: 0,
-              note: "Re-queued with explicit CPU fallback downgrade.",
+              note: "Sample job re-queued in the design preview; no worker is attached.",
             }
           : j
       )
     );
-    onAnnounce(`Job ${id} re-queued on CPU fallback.`);
+    onAnnounce(`Sample job ${id} re-queued.`);
   }
 
   return (
     <div className="stack-md">
       <Card
-        title="Scheduler Admission & VRAM Budget (Stage 05 Contract)"
-        description="Bounded FIFO admission; simulated CUDA OOM unloads attempt and retries on CPU without corrupting project files."
+        title="Scheduler Admission & VRAM Budget (sample)"
+        description="Sample jobs for layout review. The Stage 05 scheduler is covered by its own tests; no worker is attached to this view."
       >
         <ProgressBar value={12} label="Active VRAM Allocation (1,280 / 10,240 MiB cap)" />
       </Card>
@@ -1092,7 +1045,7 @@ export function JobsView({ onAnnounce }: { onAnnounce: (msg: string) => void }) 
               <div className="row-wrap">
                 {(job.status === "running" || job.status === "queued") && (
                   <Button size="sm" variant="danger" onClick={() => cancelJob(job.id)}>
-                    Cancel Safely
+                    Cancel Sample Job
                   </Button>
                 )}
                 {job.status === "cancelled" && (
@@ -1116,8 +1069,8 @@ export function DiagnosticsView(props: WorkspaceSharedProps) {
   return (
     <div className="grid-2col">
       <Card
-        title="Hardware Telemetry (Stage 05 Reference Probe)"
-        description="Diagnostic capability snapshot; inference FPS remains unmeasured until benchmarked."
+        title="Hardware Reference Sample (Stage 05 probe, not this machine)"
+        description="Recorded on the author's development machine. A live probe of this machine is not wired yet; inference FPS remains unmeasured."
       >
         <div className="table-wrap">
           <table className="data-table">

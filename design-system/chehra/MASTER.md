@@ -2,8 +2,9 @@
 
 > **LOGIC:** Check page-specific overrides under `design-system/chehra/pages/` if present; otherwise follow these global Chehra design rules.
 
-**Project:** Chehra Desktop Workstation  
-**Stage:** 06 — Professional UX Design System  
+- **Project:** Chehra Desktop Workstation
+- **Stage:** 06 — Professional UX Design System
+
 **Design Dials:** Variance 5/10 (Balanced / Modern) | Motion 3/10 (Subtle, `prefers-reduced-motion` compliant) | Density 8/10 (Studio Workstation)
 
 ---
@@ -14,6 +15,7 @@
 
 - **No remote font or stylesheet imports:** Tauri CSP enforces `default-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost`. All styles live in local CSS files; typography uses self-contained system UI and monospace stacks.
 - **No mock rendered face in production:** 3D viewport and identity slots use geometric rigs, pose-bin indicators, and vector symbols—never unconsented or fabricated face photography.
+- **No sample data outside the explicit preview:** identities, pose bins, jobs, timeline and masks appear only in the labelled "Design Preview Session" (persistent banner, closable). Registry counts and rows are generated from `registry/models.json`, never hand-typed.
 - **No placeholder controls:** Every interactive control executes a real UI/IPC action or is visibly `disabled` with an explicit reason.
 
 ### 2. Accessible Dual-Theme Color Tokens
