@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "stage": "09",
-  "status": "AWAITING_REVIEW",
+  "status": "COMPLETE",
   "review": "APPROVED",
   "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
   "spec": {
@@ -16,7 +16,7 @@
     "authorization": "Project owner instruction"
   },
   "next_stage": "10",
-  "advance_allowed": false,
+  "advance_allowed": true,
   "review_record": "docs/stages/09/re-review.md",
   "previous_stage": {
     "stage": "08",
@@ -37,7 +37,8 @@
     "actual": "Fresh-context Claude subagent (same model family as the Stage 09 author), started by Claude Sonnet 5.5",
     "verdict": "APPROVED_WITH_LIMITATIONS",
     "record": "docs/stages/09/re-review.md",
-    "note": "advance_allowed stays false until the project owner accepts a same-family reviewer. An earlier Gemini 4 Hydrogen High review of cca6dfd exists only locally (29a25d7)."
+    "note": "Earlier Gemini 4 Hydrogen High review of cca6dfd exists only locally (29a25d7) and is not part of this branch.",
+    "owner_acceptance": "2026-12-15: the project owner accepted a fresh-context same-family reviewer for Stage 09 and asked to unblock Stage 10."
   },
   "validation": {
     "reference_tests_passed": 36,
