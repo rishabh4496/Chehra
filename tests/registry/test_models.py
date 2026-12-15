@@ -1,10 +1,13 @@
 import copy
 import hashlib
+import io
 import json
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from collections import namedtuple
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,8 +17,15 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import models  # noqa: E402
 
-GOOD = b"approved-bytes-" * 4096
-OTHER = b"other-bytes-" * 512
+def task_bytes(payload, name="model.tflite", compression=zipfile.ZIP_STORED):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", compression=compression) as bundle:
+        bundle.writestr(name, b"\x1c\x00\x00\x00TFL3" + payload)
+    return data.getvalue()
+
+
+GOOD = task_bytes(b"approved-bytes-" * 4096)
+OTHER = task_bytes(b"other-bytes-" * 512)
 
 
 class FixtureServer(ThreadingHTTPServer):
@@ -25,12 +35,19 @@ class FixtureServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.files, self.requests = {}, []
         self.honour_range, self.cut_first = True, None
+        self.content_range = None
+        self.redirect = None
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         server = self.server
         server.requests.append((self.path, self.headers.get("Range")))
+        if server.redirect and self.path == "/good":
+            self.send_response(302)
+            self.send_header("Location", server.redirect)
+            self.end_headers()
+            return
         body = server.files.get(self.path)
         if body is None:
             self.send_error(404)
@@ -40,7 +57,7 @@ class Handler(BaseHTTPRequestHandler):
         if rng and server.honour_range:
             start = int(rng.split("=")[1].split("-")[0])
             self.send_response(206)
-            self.send_header("Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}")
+            self.send_header("Content-Range", server.content_range or f"bytes {start}-{len(body) - 1}/{len(body)}")
         else:
             self.send_response(200)
         self.send_header("Content-Length", str(len(body) - start))
@@ -56,10 +73,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def entry(aid, body, url, status="approved", spdx="Apache-2.0"):
     return {"id": aid, "name": aid, "status": status, "reason": "test fixture", "kind": "model",
-            "supplier": "test", "source_url": url, "revision": "r1", "filename": f"{aid}.bin",
+            "supplier": "test", "source_url": url, "revision": "r1", "filename": f"{aid}.task",
             "sha256": hashlib.sha256(body).hexdigest(), "size": len(body),
             "license": {"spdx": spdx, "evidence": ["https://example.invalid/license"]},
-            "format": "bin", "backend": "none", "fallback": "none", "attribution": "test"}
+            "format": "MediaPipe Tasks bundle", "backend": "none", "fallback": "none", "attribution": "test"}
 
 
 class VerifierTests(unittest.TestCase):
@@ -81,6 +98,9 @@ class VerifierTests(unittest.TestCase):
     def good(self):
         return self.registry["artifacts"][0]
 
+    def partial(self):
+        return self.dest / f".good.task.{self.good()['sha256']}.part"
+
     def leftovers(self):
         return sorted(p.name for p in self.dest.iterdir())
 
@@ -88,8 +108,8 @@ class VerifierTests(unittest.TestCase):
         for e in models.pick(self.registry, []):
             self.assertEqual(models.install(e, self.dest), "installed")
         self.assertEqual([p for p, _ in self.server.requests], ["/good"])
-        self.assertEqual(self.leftovers(), ["good.bin"])
-        self.assertEqual((self.dest / "good.bin").read_bytes(), GOOD)
+        self.assertEqual(self.leftovers(), ["good.task"])
+        self.assertEqual((self.dest / "good.task").read_bytes(), GOOD)
 
     def test_unapproved_and_unknown_ids_refused(self):
         for aid in ("held", "nc", "missing"):
@@ -99,30 +119,56 @@ class VerifierTests(unittest.TestCase):
             models.install(self.registry["artifacts"][1], self.dest)
         self.assertEqual(self.server.requests, [])
 
-    def test_corrupted_download_rejected_and_discarded(self):
+    def test_corrupted_download_quarantined(self):
         self.server.files["/good"] = GOOD[:-1] + b"!"
         with self.assertRaisesRegex(models.VerificationError, "checksum failed"):
             models.install(self.good(), self.dest)
-        self.assertEqual(self.leftovers(), [])
+        self.assertEqual(self.leftovers(), [".good.task.quarantine"])
 
     def test_interrupted_download_resumes_with_range(self):
         self.server.cut_first = len(GOOD) // 3
         with self.assertRaisesRegex(models.VerificationError, "rerun to resume"):
             models.install(self.good(), self.dest)
-        self.assertEqual(self.leftovers(), [".good.bin.part"])
+        self.assertEqual(self.leftovers(), [self.partial().name])
         self.assertEqual(models.install(self.good(), self.dest), "installed")
         self.assertEqual(self.server.requests[-1][1], f"bytes={len(GOOD) // 3}-")
-        self.assertEqual(self.leftovers(), ["good.bin"])
-        self.assertEqual((self.dest / "good.bin").read_bytes(), GOOD)
+        self.assertEqual(self.leftovers(), ["good.task"])
+        self.assertEqual((self.dest / "good.task").read_bytes(), GOOD)
+
+    def test_wrong_content_range_fails_closed(self):
+        partial = self.partial()
+        partial.write_bytes(GOOD[:100])
+        self.server.content_range = f"bytes 0-{len(GOOD) - 1}/{len(GOOD)}"
+        with self.assertRaisesRegex(models.VerificationError, "Content-Range"):
+            models.install(self.good(), self.dest)
+        self.assertEqual(partial.read_bytes(), GOOD[:100])
+        self.assertFalse((self.dest / "good.task").exists())
+
+    def test_unsigned_cli_has_no_side_effect(self):
+        registry = self.dest / "registry.json"
+        registry.write_text(json.dumps(self.registry), encoding="utf-8")
+        dest = self.dest / "install"
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/models.py"), "--registry", str(registry),
+             "install", "good", "--dest", str(dest)],
+            capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertFalse(dest.exists())
+        self.assertEqual(self.server.requests, [])
+
+    def test_approved_pickle_filename_is_rejected(self):
+        candidate = dict(self.good(), filename="unsafe.pt")
+        with self.assertRaises(models.RegistryError):
+            models.validate({"registry_version": "test", "artifacts": [candidate]})
 
     def test_resume_restarts_when_server_ignores_range(self):
         self.server.honour_range = False
-        (self.dest / ".good.bin.part").write_bytes(GOOD[:100])
+        self.partial().write_bytes(GOOD[:100])
         self.assertEqual(models.install(self.good(), self.dest), "installed")
-        self.assertEqual((self.dest / "good.bin").read_bytes(), GOOD)
+        self.assertEqual((self.dest / "good.task").read_bytes(), GOOD)
 
     def test_corrupt_complete_partial_is_redownloaded(self):
-        (self.dest / ".good.bin.part").write_bytes(b"\0" * len(GOOD))
+        self.partial().write_bytes(b"\0" * len(GOOD))
         self.assertEqual(models.install(self.good(), self.dest), "installed")
         self.assertEqual(self.server.requests[-1][1], None)
 
@@ -130,6 +176,33 @@ class VerifierTests(unittest.TestCase):
         models.install(self.good(), self.dest)
         self.assertEqual(models.install(self.good(), self.dest), "present")
         self.assertEqual(len(self.server.requests), 1)
+
+    def test_redirect_is_refused_without_following(self):
+        self.server.redirect = "/quarantined"
+        with self.assertRaisesRegex(models.VerificationError, "redirect refused"):
+            models.install(self.good(), self.dest)
+        self.assertEqual(self.server.requests, [("/good", None)])
+        self.assertEqual(self.leftovers(), [])
+
+    def test_approved_hash_cannot_alias_quarantined_bytes(self):
+        duplicate = dict(self.good(), id="held", status="quarantined")
+        with self.assertRaisesRegex(models.RegistryError, "restricted"):
+            models.validate({"registry_version": "test", "artifacts": [self.good(), duplicate]})
+
+    def test_busy_destination_fails_before_network(self):
+        (self.dest / ".good.task.lock").mkdir()
+        with self.assertRaisesRegex(models.VerificationError, "active or left a stale lock"):
+            models.install(self.good(), self.dest)
+        self.assertEqual(self.server.requests, [])
+
+    def test_pinned_unsafe_archive_quarantined(self):
+        invalid = task_bytes(b"fixture", name="../model.tflite")
+        malformed = entry("archive", invalid, self.good()["source_url"])
+        self.server.files["/good"] = invalid
+        with self.assertRaisesRegex(models.VerificationError, "unsafe task ZIP member"):
+            models.install(malformed, self.dest)
+        self.assertEqual(self.leftovers(), [".archive.task.quarantine"])
+        self.assertEqual((self.dest / ".archive.task.quarantine").read_bytes(), invalid)
 
     def test_insufficient_disk_space_fails_before_download(self):
         usage = namedtuple("usage", "total used free")(10, 10, 0)
@@ -150,7 +223,7 @@ class VerifierTests(unittest.TestCase):
             models.import_file(self.registry, source / "held.bin", self.dest)
         with self.assertRaisesRegex(models.VerificationError, "not in the registry"):
             models.import_file(self.registry, source / "unknown.bin", self.dest)
-        self.assertEqual(self.leftovers(), ["good.bin"])
+        self.assertEqual(self.leftovers(), ["good.task"])
         self.assertEqual(self.server.requests, [])
 
     def test_validation_rejects_unsafe_approvals(self):
@@ -164,9 +237,9 @@ class VerifierTests(unittest.TestCase):
             bad = copy.deepcopy(base)
             bad[key] = value
             with self.subTest(name), self.assertRaises(models.RegistryError):
-                models.validate({"artifacts": [bad]})
+                models.validate({"registry_version": "test", "artifacts": [bad]})
         with self.assertRaises(models.RegistryError):
-            models.validate({"artifacts": [base, base]})
+            models.validate({"registry_version": "test", "artifacts": [base, base]})
 
 
 class CommittedRegistryTests(unittest.TestCase):

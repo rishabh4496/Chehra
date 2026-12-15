@@ -2,7 +2,7 @@
 
 Only `approved` registry entries with an exact SHA-256 and size can reach the
 install directory. Files land under a temporary name and are renamed only after
-size and hash match, so a failed or interrupted transfer never looks installed.
+size, hash and format checks pass, so a failed or interrupted transfer never looks installed.
 """
 
 import argparse
@@ -12,10 +12,18 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
+
+from model_security import (
+    FORMAT_LIMITS, MANIFEST_LIMIT, VerificationError, bounded_read,
+    inspect_artifact, regular_stat, unique_json, verified_manifest,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "registry" / "models.json"
@@ -27,50 +35,77 @@ LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 SPACE_MARGIN = 64 * 1024 * 1024
 CHUNK = 1024 * 1024
 TIMEOUT = 60
+WINDOWS_DEVICE = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)", re.IGNORECASE)
 
 
 class RegistryError(Exception):
     pass
 
 
-class VerificationError(Exception):
-    pass
-
-
 def validate(registry):
     """Reject malformed or unsafe registry data before any network or disk use."""
-    seen = set()
+    if (not isinstance(registry, dict) or not isinstance(registry.get("registry_version"), str)
+            or not isinstance(registry.get("artifacts"), list)):
+        raise RegistryError("expected a versioned artifacts list")
+    ids, filenames, hashes, restricted_hashes = set(), set(), set(), set()
     for entry in registry["artifacts"]:
+        if not isinstance(entry, dict):
+            raise RegistryError("artifact must be an object")
         aid = entry.get("id")
-        if not aid or aid in seen:
-            raise RegistryError(f"missing or duplicate id: {aid!r}")
-        seen.add(aid)
-        if entry.get("status") not in STATUSES:
-            raise RegistryError(f"{aid}: bad status {entry.get('status')!r}")
-        if not entry.get("reason") or not entry.get("license", {}).get("evidence"):
+        if not isinstance(aid, str) or not aid or aid in ids:
+            raise RegistryError("missing or duplicate artifact id")
+        ids.add(aid)
+        status = entry.get("status")
+        if not isinstance(status, str) or status not in STATUSES:
+            raise RegistryError(f"{aid}: invalid status")
+        license_info = entry.get("license")
+        evidence = license_info.get("evidence") if isinstance(license_info, dict) else None
+        if (not isinstance(entry.get("reason"), str) or not entry["reason"]
+                or not isinstance(evidence, list) or not evidence
+                or any(not isinstance(item, str) or not item for item in evidence)):
             raise RegistryError(f"{aid}: reason and license evidence are required")
-        if entry["status"] != "approved":
+        if status != "approved":
+            if isinstance(entry.get("sha256"), str):
+                restricted_hashes.add(entry["sha256"].lower())
             continue
-        for key in ("source_url", "revision", "sha256", "size", "filename", "format", "backend", "fallback"):
-            if not entry.get(key):
+        for key in ("source_url", "revision", "sha256", "filename", "format", "backend",
+                    "fallback", "name", "supplier", "attribution"):
+            if not isinstance(entry.get(key), str) or not entry[key]:
                 raise RegistryError(f"{aid}: approved entry missing {key}")
-        if not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
-            raise RegistryError(f"{aid}: sha256 must be 64 lowercase hex characters")
-        if not isinstance(entry["size"], int) or entry["size"] <= 0:
-            raise RegistryError(f"{aid}: size must be a positive integer")
-        if entry["license"].get("spdx") not in APPROVABLE_SPDX:
-            raise RegistryError(f"{aid}: license {entry['license'].get('spdx')!r} is not approvable")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", entry["filename"]):
-            raise RegistryError(f"{aid}: unsafe filename")
-        url = urllib.parse.urlparse(entry["source_url"])
-        if url.scheme != "https" and not (url.scheme == "http" and url.hostname in LOOPBACK):
-            raise RegistryError(f"{aid}: source must be https")
+        sha = entry["sha256"]
+        if not re.fullmatch(r"[0-9a-f]{64}", sha) or sha in hashes:
+            raise RegistryError(f"{aid}: expected a unique lowercase SHA-256 pin")
+        hashes.add(sha)
+        spdx = license_info.get("spdx")
+        if not isinstance(spdx, str) or spdx not in APPROVABLE_SPDX:
+            raise RegistryError(f"{aid}: license is not approvable")
+        filename = entry["filename"]
+        if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}", filename)
+                or WINDOWS_DEVICE.match(filename) or filename.casefold() in filenames):
+            raise RegistryError(f"{aid}: unsafe or duplicate filename")
+        filenames.add(filename.casefold())
+        limit = FORMAT_LIMITS.get(Path(filename).suffix)
+        if not limit:
+            raise RegistryError(f"{aid}: unsupported artifact type; pickle is forbidden")
+        size = entry.get("size")
+        if type(size) is not int or not 0 < size <= limit:
+            raise RegistryError(f"{aid}: size exceeds format limits or is invalid")
+        url = urllib.parse.urlsplit(entry["source_url"])
+        if (not url.hostname or url.username is not None or url.password is not None or url.fragment
+                or (url.scheme != "https" and not (url.scheme == "http" and url.hostname in LOOPBACK))):
+            raise RegistryError(f"{aid}: source must be https without credentials or fragments")
+    if hashes & restricted_hashes:
+        raise RegistryError("approved hash also appears on a restricted artifact")
     return registry
 
 
-def load(path=REGISTRY):
-    with open(path, encoding="utf-8") as handle:
-        return validate(json.load(handle))
+def load(path=REGISTRY, *, signature=None, allowed_signers=None, require_signature=False):
+    path = Path(path)
+    if require_signature or signature is not None or allowed_signers is not None:
+        data = verified_manifest(path, signature, allowed_signers)
+    else:
+        data = bounded_read(path, MANIFEST_LIMIT)
+    return validate(unique_json(data))
 
 
 def approved(registry):
@@ -93,17 +128,18 @@ def pick(registry, ids):
     return chosen
 
 
-def file_sha256(path):
+def file_sha256(handle, size):
     digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(CHUNK), b""):
-            digest.update(block)
+    remaining = size
+    while remaining:
+        block = handle.read(min(CHUNK, remaining))
+        if not block:
+            raise VerificationError("artifact was truncated")
+        digest.update(block)
+        remaining -= len(block)
+    if handle.read(1):
+        raise VerificationError("artifact exceeds its pinned size")
     return digest.hexdigest()
-
-
-def is_installed(entry, dest):
-    target = Path(dest) / entry["filename"]
-    return target.is_file() and target.stat().st_size == entry["size"] and file_sha256(target) == entry["sha256"]
 
 
 def _check_space(dest, needed):
@@ -112,74 +148,156 @@ def _check_space(dest, needed):
         raise VerificationError(f"insufficient disk space in {dest}: need {needed + SPACE_MARGIN} bytes, {free} free")
 
 
+@contextmanager
+def destination_lock(dest, filename):
+    dest.mkdir(parents=True, exist_ok=True)
+    info = dest.lstat()
+    if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise VerificationError("install destination must be a regular directory")
+    lock = dest / f".{filename}.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError as exc:
+        raise VerificationError(f"{filename}: another install is active or left a stale lock") from exc
+    try:
+        yield
+    finally:
+        lock.rmdir()
+
+
+def _verify(path, entry):
+    info = regular_stat(path)
+    if info is None or info.st_size != entry["size"]:
+        raise VerificationError(f"{entry['id']}: pinned size differs")
+    with path.open("rb") as handle:
+        if file_sha256(handle, entry["size"]) != entry["sha256"]:
+            raise VerificationError(f"{entry['id']}: checksum failed")
+        inspect_artifact(handle, entry["filename"], entry["size"])
+
+
+def _quarantine(path, dest, filename):
+    held = dest / f".{filename}.quarantine"
+    # Replace the prior incident for this artifact to keep storage bounded.
+    # Replacing the directory entry never writes through an existing link.
+    os.replace(path, held)
+
+
+def _present(entry, dest):
+    target = dest / entry["filename"]
+    if regular_stat(target) is None:
+        return False
+    try:
+        _verify(target, entry)
+    except VerificationError:
+        _quarantine(target, dest, entry["filename"])
+        return False
+    return True
+
+
 def _commit(part, entry, dest):
-    """Verify the temporary file and atomically move it into place, or delete it."""
-    size = part.stat().st_size
-    digest = file_sha256(part)
-    if size != entry["size"] or digest != entry["sha256"]:
-        part.unlink()
-        raise VerificationError(f"{entry['id']}: checksum failed (size {size}, sha256 {digest}); file discarded")
-    os.replace(part, Path(dest) / entry["filename"])
+    try:
+        _verify(part, entry)
+    except VerificationError as exc:
+        _quarantine(part, dest, entry["filename"])
+        raise VerificationError(f"{exc}; file quarantined") from exc
+    os.replace(part, dest / entry["filename"])
 
 
-def install(entry, dest, opener=urllib.request.urlopen):
-    """Download one approved entry with resume. Returns 'present' or 'installed'."""
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise VerificationError(f"download redirect refused (HTTP {code})")
+
+
+def install(entry, dest):
+    """Download one validated registry entry with strict range and hash checks."""
     if entry["status"] != "approved":
         raise VerificationError(f"{entry['id']}: not approved")
     dest = Path(dest)
-    dest.mkdir(parents=True, exist_ok=True)
-    if is_installed(entry, dest):
-        return "present"
-    part = dest / f".{entry['filename']}.part"
-    have = part.stat().st_size if part.exists() else 0
-    if have > entry["size"]:
-        part.unlink()
-        have = 0
-    if have == entry["size"]:
-        try:
-            _commit(part, entry, dest)
-            return "installed"
-        except VerificationError:
-            have = 0  # complete but corrupt leftover was discarded; download afresh
-    _check_space(dest, entry["size"] - have)
-    request = urllib.request.Request(entry["source_url"], headers={"User-Agent": "chehra-model-verifier"})
-    if have:
-        request.add_header("Range", f"bytes={have}-")
-    with opener(request, timeout=TIMEOUT) as response:
-        if have and response.status != 206:
-            have = 0  # server ignored the range: restart from zero
-        with open(part, "ab" if have else "wb") as out:
+    filename, size = entry["filename"], entry["size"]
+    with destination_lock(dest, filename):
+        if _present(entry, dest):
+            return "present"
+        part = dest / f".{filename}.{entry['sha256']}.part"
+        info = regular_stat(part)
+        have = info.st_size if info else 0
+        if have >= size:
+            try:
+                _commit(part, entry, dest)
+                return "installed"
+            except VerificationError:
+                have = 0  # The invalid complete partial was quarantined.
+        _check_space(dest, size - have)
+        request = urllib.request.Request(entry["source_url"], headers={
+            "User-Agent": "chehra-model-verifier", "Accept-Encoding": "identity"})
+        if have:
+            request.add_header("Range", f"bytes={have}-")
+        opener = urllib.request.build_opener(NoRedirect())
+        with opener.open(request, timeout=TIMEOUT) as response:
+            if response.status == 200:
+                have = 0  # A full response replaces the previous partial.
+                if response.headers.get_all("Content-Range"):
+                    raise VerificationError("unexpected Content-Range on full response")
+            elif (response.status != 206 or not have
+                    or response.headers.get_all("Content-Range") != [f"bytes {have}-{size - 1}/{size}"]):
+                raise VerificationError("invalid download status or Content-Range")
+            encoding = response.headers.get_all("Content-Encoding", [])
+            if encoding not in ([], ["identity"]):
+                raise VerificationError("unexpected download Content-Encoding")
+            lengths = response.headers.get_all("Content-Length", [])
+            if lengths and lengths != [str(size - have)]:
+                raise VerificationError("download Content-Length differs from pinned range")
             written = have
-            for block in iter(lambda: response.read(CHUNK), b""):
-                written += len(block)
-                if written > entry["size"]:
-                    raise VerificationError(f"{entry['id']}: server sent more than {entry['size']} bytes")
-                out.write(block)
-    if written < entry["size"]:
-        # http.client returns short reads on a dropped connection; keep the part file for resume.
-        raise VerificationError(f"{entry['id']}: transfer stopped at {written} of {entry['size']} bytes; rerun to resume")
-    _commit(part, entry, dest)
-    return "installed"
+            with part.open("ab" if have else "wb") as out:
+                while block := response.read(min(CHUNK, size - written + 1)):
+                    if len(block) > size - written:
+                        raise VerificationError(f"{entry['id']}: server exceeded pinned size")
+                    out.write(block)
+                    written += len(block)
+        if written < size:
+            raise VerificationError(f"{entry['id']}: transfer stopped at {written} of {size} bytes; rerun to resume")
+        _commit(part, entry, dest)
+        return "installed"
 
 
 def import_file(registry, source, dest):
-    """Offline import: accept a local file only if its hash matches an approved entry."""
-    source = Path(source)
-    digest = file_sha256(source)
-    matches = [e for e in registry["artifacts"] if e.get("sha256") == digest]
-    entry = next((e for e in matches if e["status"] == "approved"), None)
-    if entry is None:
-        status = f"registered as {matches[0]['status']} ({matches[0]['id']})" if matches else "not in the registry"
-        raise VerificationError(f"{source.name}: sha256 {digest} {status}; import refused")
-    dest = Path(dest)
-    dest.mkdir(parents=True, exist_ok=True)
-    if is_installed(entry, dest):
-        return entry, "present"
-    _check_space(dest, entry["size"])
-    part = dest / f".{entry['filename']}.part"
-    shutil.copyfile(source, part)
-    _commit(part, entry, dest)
-    return entry, "installed"
+    """Offline import from a validated registry. Do not copy unknown or held bytes."""
+    source, dest = Path(source), Path(dest)
+    info = regular_stat(source)
+    if info is None:
+        raise VerificationError(f"{source.name}: file does not exist")
+    candidates = [e for e in registry["artifacts"] if e.get("sha256") and e.get("size") == info.st_size]
+    if not candidates:
+        raise VerificationError(f"{source.name}: size not in the registry; import refused")
+    with source.open("rb") as handle:
+        digest = file_sha256(handle, info.st_size)
+        matches = [e for e in candidates if e["sha256"] == digest]
+        entry = next((e for e in matches if e["status"] == "approved"), None)
+        if entry is None:
+            status = f"registered as {matches[0]['status']}" if matches else "not in the registry"
+            raise VerificationError(f"{source.name}: {status}; import refused")
+        with destination_lock(dest, entry["filename"]):
+            if _present(entry, dest):
+                return entry, "present"
+            _check_space(dest, entry["size"])
+            handle.seek(0)
+            with tempfile.NamedTemporaryFile(dir=dest, prefix=".offline-", delete=False) as out:
+                part = Path(out.name)
+                try:
+                    remaining = entry["size"]
+                    while remaining and (block := handle.read(min(CHUNK, remaining))):
+                        out.write(block)
+                        remaining -= len(block)
+                    if handle.read(1):
+                        raise VerificationError("local artifact grew during import")
+                except (OSError, VerificationError):
+                    out.close()
+                    part.unlink(missing_ok=True)
+                    raise
+            try:
+                _commit(part, entry, dest)
+            finally:
+                part.unlink(missing_ok=True)
+        return entry, "installed"
 
 
 def sbom(registry):
@@ -229,6 +347,8 @@ def notices(registry):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--registry", default=REGISTRY, type=Path)
+    parser.add_argument("--signature", type=Path, help="detached OpenSSH manifest signature")
+    parser.add_argument("--allowed-signers", type=Path, help="operator-provisioned trusted signers file")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_install = sub.add_parser("install", help="download approved artifacts (all when no id given)")
     p_install.add_argument("ids", nargs="*")
@@ -236,12 +356,13 @@ def main(argv=None):
     p_import = sub.add_parser("import", help="verify and install local files offline")
     p_import.add_argument("files", nargs="+", type=Path)
     p_import.add_argument("--dest", default=DEFAULT_DEST, type=Path)
-    sub.add_parser("check", help="validate the registry")
+    sub.add_parser("check", help="validate the registry schema (and signature if supplied)")
     sub.add_parser("sbom", help="print the CycloneDX SBOM")
     sub.add_parser("notices", help="print third-party notices")
     args = parser.parse_args(argv)
     try:
-        registry = load(args.registry)
+        registry = load(args.registry, signature=args.signature, allowed_signers=args.allowed_signers,
+                        require_signature=args.cmd in {"install", "import"})
         if args.cmd == "install":
             for entry in pick(registry, args.ids):
                 print(f"{entry['id']}: {install(entry, args.dest)}")
@@ -255,7 +376,7 @@ def main(argv=None):
             print(json.dumps(sbom(registry), indent=2))
         else:
             print(notices(registry))
-    except (RegistryError, VerificationError, OSError, http.client.HTTPException) as exc:
+    except (RegistryError, VerificationError, OSError, ValueError, http.client.HTTPException) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
