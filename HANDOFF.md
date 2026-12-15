@@ -7,3 +7,5 @@ Status **BLOCKED**. Do not advance to Stage 11.
 - Blockers to clear before independent review (`Opus High` preferred, Codex fallback authorized):
   1. Complete legal review and owner download of `flame2023_Open.pkl`, convert in a sandbox to `safetensors`, and approve `flame-2023-open` with exact SHA-256 and size in `registry/models.json`.
   2. Run Stage 10 fitting and held-out real-view reprojection on authorized real captures (`CHEHRA_STAGE08_AUTHORIZED_CONFIG`).
+
+Independent review returned CHANGES REQUIRED ([review.md](docs/stages/10/review.md)). Reviewer hardening fixes are in `c30da448c1ef8774d63b8960fdeb8921dfa369a2`. Do not advance to Stage 11 until the FLAME asset is cleared, converted, signed and pinned and a held-out real-view reprojection is run.

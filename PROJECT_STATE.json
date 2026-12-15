@@ -2,7 +2,7 @@
   "schema_version": 1,
   "stage": "10",
   "status": "BLOCKED",
-  "review": "PENDING",
+  "review": "CHANGES_REQUIRED",
   "commit": "d21e0b2c14378314c526ad46dfaf0731e7a9e84a",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -20,7 +20,7 @@
   },
   "next_stage": "11",
   "advance_allowed": false,
-  "review_record": null,
+  "review_record": "docs/stages/10/review.md",
   "previous_stage": {
     "stage": "09",
     "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
@@ -37,8 +37,10 @@
   "evidence": "docs/stages/10/evidence.md",
   "reviewer": {
     "preferred": "Opus High",
-    "actual": null,
-    "verdict": null
+    "actual": "Claude Sonnet 5.5 (effort unverified)",
+    "verdict": "CHANGES_REQUIRED",
+    "record": "docs/stages/10/review.md",
+    "hardening_commit": "c30da448c1ef8774d63b8960fdeb8921dfa369a2"
   },
   "validation": {
     "calibration_tests_passed": 3,
@@ -54,7 +56,17 @@
     "synthetic_held_out_nme_iod": 0.000394,
     "real_flame_open_fit": false,
     "real_held_out_view_run": false,
-    "exit_code": 0
+    "exit_code": 0,
+    "reviewer_reproduced": {
+      "calibration_tests": 9,
+      "reference": 36,
+      "project": 36,
+      "ipc": 12,
+      "registry": 31,
+      "scheduler": 9,
+      "charter": 9,
+      "osv_findings": 0
+    }
   },
   "published_baseline": "3334cfb6a9a2cc8656d0557800deb2159bfe7831"
 }
