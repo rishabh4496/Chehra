@@ -1,6 +1,6 @@
 # Stage 03 - Supply-chain and model installer hardening
 
-Status **AWAITING_REVIEW**. Stage 02 approval and closure are recorded in `8965765ada4ca835155e9f8a0c6af59a192b6826`. Stage 04 remains gated.
+Status **COMPLETE**. Implementation `9e724c5` was approved in the [independent review](docs/stages/03/review.md) with three non-blocking findings. Stage 04 is eligible.
 
 - Verify the detached manifest signature before installation or offline import. Enforce SHA-256, size, license status, artifact type and strict HTTP ranges.
 - Validate bounded MediaPipe ZIP bundles without extraction. Read supported safetensors as typed data and reject pickle.
