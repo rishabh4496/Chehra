@@ -1,0 +1,642 @@
+"""Stage 10: Perspective camera calibration, bundle adjustment, and FLAME-Open-compatible fitting.
+
+Coordinate conventions (see docs/decisions/0003-coordinates.md):
+- World space: right-handed (+X right, +Y up, +Z out of face), meters, radians internally.
+- Camera space: right-handed (+X right, +Y down, +Z optical axis forward), meters.
+- World-to-camera transform: X_cam = R @ X_world + t, with det(R) = +1 (mirrored geometry rejected).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Sequence
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+MIN_DEPTH_M = 1e-4
+
+
+class CalibrationError(ValueError):
+    """Raised on invalid geometry, NaN/Inf values, mirrored transforms, or blocked assets."""
+
+
+class AssetBlockedError(CalibrationError):
+    """Raised when flame-2023-open is quarantined, unapproved, unverified, or unsafe."""
+
+
+def ensure_finite(arr: np.ndarray, name: str) -> np.ndarray:
+    out = np.asarray(arr, dtype=np.float64)
+    if not np.isfinite(out).all():
+        raise CalibrationError(f"{name} contains non-finite values")
+    return out
+
+
+def validate_rotation_matrix(rot: np.ndarray, tol: float = 1e-4) -> np.ndarray:
+    """Verify rot is a proper 3x3 right-handed rotation matrix (det == +1, no reflection)."""
+    rot = ensure_finite(rot, "rotation matrix")
+    if rot.shape != (3, 3):
+        raise CalibrationError(f"Expected (3, 3) rotation matrix, got {rot.shape}")
+    det = float(np.linalg.det(rot))
+    if det <= 0.0 or abs(det - 1.0) > tol:
+        raise CalibrationError(f"Mirrored or scaled rotation rejected (det={det:.6f})")
+    ortho_err = float(np.max(np.abs(rot.T @ rot - np.eye(3))))
+    if ortho_err > tol:
+        raise CalibrationError(f"Rotation matrix is not orthogonal (max_err={ortho_err:.6f})")
+    return rot
+
+
+def project_to_so3(rot: np.ndarray) -> np.ndarray:
+    """Nearest proper rotation matrix in SO(3); rejects reflections."""
+    rot = ensure_finite(rot, "rotation matrix")
+    if float(np.linalg.det(rot)) <= 0.0:
+        raise CalibrationError("Reflected transform cannot be projected to SO(3)")
+    u, _, vt = np.linalg.svd(rot)
+    cand = u @ vt
+    if float(np.linalg.det(cand)) < 0.0:
+        u[:, -1] *= -1.0
+        cand = u @ vt
+    return validate_rotation_matrix(cand)
+
+
+def rodrigues_to_matrix(rvec: np.ndarray) -> np.ndarray:
+    """Convert 3D axis-angle vector (radians) to proper SO(3) rotation matrix."""
+    v = ensure_finite(rvec, "rvec").reshape(3)
+    theta = float(np.linalg.norm(v))
+    if theta < 1e-12:
+        k = np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
+        return np.eye(3) + k
+    axis = v / theta
+    k = np.array([[0.0, -axis[2], axis[1]], [axis[2], 0.0, -axis[0]], [-axis[1], axis[0], 0.0]])
+    return np.eye(3) + math.sin(theta) * k + (1.0 - math.cos(theta)) * (k @ k)
+
+
+def matrix_to_rodrigues(rot: np.ndarray) -> np.ndarray:
+    """Convert proper SO(3) rotation matrix to 3D axis-angle vector (radians)."""
+    rot = validate_rotation_matrix(rot)
+    trace = float(np.trace(rot))
+    cos_theta = max(-1.0, min(1.0, 0.5 * (trace - 1.0)))
+    theta = math.acos(cos_theta)
+    if theta < 1e-9:
+        return 0.5 * np.array([rot[2, 1] - rot[1, 2], rot[0, 2] - rot[2, 0], rot[1, 0] - rot[0, 1]])
+    if abs(math.pi - theta) < 1e-4:
+        eigvals, eigvecs = np.linalg.eigh(rot)
+        axis = eigvecs[:, int(np.argmax(eigvals))]
+        if np.dot(axis, [rot[2, 1] - rot[1, 2], rot[0, 2] - rot[2, 0], rot[1, 0] - rot[0, 1]]) < 0:
+            axis = -axis
+        return theta * axis
+    scale = theta / (2.0 * math.sin(theta))
+    return scale * np.array([rot[2, 1] - rot[1, 2], rot[0, 2] - rot[2, 0], rot[1, 0] - rot[0, 1]])
+
+
+@dataclass(frozen=True)
+class CameraIntrinsics:
+    fx: float
+    fy: float
+    cx: float
+    cy: float
+    width: int
+    height: int
+
+    def __post_init__(self) -> None:
+        if not (math.isfinite(self.fx) and math.isfinite(self.fy) and self.fx > 0 and self.fy > 0):
+            raise CalibrationError("Focal lengths fx, fy must be positive and finite")
+        if not (math.isfinite(self.cx) and math.isfinite(self.cy)):
+            raise CalibrationError("Principal point cx, cy must be finite")
+        if self.width <= 0 or self.height <= 0:
+            raise CalibrationError("Image dimensions must be positive")
+
+
+@dataclass(frozen=True)
+class CameraExtrinsics:
+    rvec: np.ndarray  # (3,) world-to-camera Rodrigues (radians)
+    tvec: np.ndarray  # (3,) world-to-camera translation (meters)
+
+    def __post_init__(self) -> None:
+        r = ensure_finite(self.rvec, "rvec").reshape(3)
+        t = ensure_finite(self.tvec, "tvec").reshape(3)
+        object.__setattr__(self, "rvec", r)
+        object.__setattr__(self, "tvec", t)
+
+    def rotation_matrix(self) -> np.ndarray:
+        return rodrigues_to_matrix(self.rvec)
+
+
+@dataclass(frozen=True)
+class ParametricHeadAsset:
+    """Typed, pickle-free parametric head topology (FLAME-Open-compatible layout)."""
+
+    name: str
+    v_template: np.ndarray       # (N, 3) meters, right-handed +Y up
+    shapedirs: np.ndarray        # (N, 3, K_shape)
+    exprdirs: np.ndarray         # (N, 3, K_expr)
+    faces: np.ndarray            # (F, 3) int32
+    landmark_indices: np.ndarray # (L,) int32
+    contour_indices: np.ndarray  # (C,) int32
+    iod_pair: tuple[int, int]    # landmark indices for inter-ocular distance
+
+    def __post_init__(self) -> None:
+        vt = ensure_finite(self.v_template, "v_template")
+        sd = ensure_finite(self.shapedirs, "shapedirs")
+        ed = ensure_finite(self.exprdirs, "exprdirs")
+        if vt.ndim != 2 or vt.shape[1] != 3:
+            raise CalibrationError("v_template must be (N, 3)")
+        n = vt.shape[0]
+        if sd.ndim != 3 or sd.shape[:2] != (n, 3) or ed.ndim != 3 or ed.shape[:2] != (n, 3):
+            raise CalibrationError("shapedirs/exprdirs shape mismatch against v_template")
+        if np.any(self.faces < 0) or np.any(self.faces >= n):
+            raise CalibrationError("face indices out of range")
+        if np.any(self.landmark_indices < 0) or np.any(self.landmark_indices >= n):
+            raise CalibrationError("landmark indices out of range")
+        if np.any(self.contour_indices < 0) or np.any(self.contour_indices >= n):
+            raise CalibrationError("contour indices out of range")
+        object.__setattr__(self, "v_template", vt)
+        object.__setattr__(self, "shapedirs", sd)
+        object.__setattr__(self, "exprdirs", ed)
+
+
+def load_approved_flame_asset(
+    *,
+    asset_path: Path | None = None,
+    signature: Path | None = None,
+    allowed_signers: Path | None = None,
+    registry_path: Path | None = None,
+) -> ParametricHeadAsset:
+    """Fail-closed loader for FLAME 2023 Open. Refuses quarantined entries and pickle files."""
+    scripts = str(ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import models
+    from model_security import VerificationError, load_tensor, regular_stat
+
+    reg_path = registry_path or models.REGISTRY
+    try:
+        registry = models.load(
+            reg_path,
+            signature=signature,
+            allowed_signers=allowed_signers,
+            require_signature=True,
+        )
+        entry = models.pick(registry, ["flame-2023-open"])[0]
+    except (models.RegistryError, VerificationError, OSError, ValueError) as exc:
+        raise AssetBlockedError(
+            f"FLAME 2023 Open cannot be enabled until legal review, hash pinning, and signed approval: {exc}"
+        ) from exc
+
+    target = asset_path or (Path(os.environ.get("CHEHRA_MODEL_DIR") or models.DEFAULT_DEST) / entry["filename"])
+    if target.suffix.lower() == ".pkl":
+        raise AssetBlockedError("Unsafe pickle (.pkl) is forbidden; convert FLAME Open to safetensors in a sandbox")
+    if regular_stat(target) is None:
+        raise AssetBlockedError(f"Missing verified FLAME Open asset at {target}")
+    data = target.read_bytes()
+    if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        raise AssetBlockedError("FLAME Open bytes do not match signed registry SHA-256 and size")
+
+    if target.suffix.lower() == ".safetensors":
+        required = ("v_template", "shapedirs", "exprdirs", "faces", "landmark_indices", "contour_indices", "iod_pair")
+        dtype_map = {"F64": np.float64, "F32": np.float32, "I32": np.int32, "I64": np.int64}
+        tensors: dict[str, np.ndarray] = {}
+        try:
+            for name in required:
+                dtype_tag, shape, raw = load_tensor(target, entry, name)
+                if dtype_tag not in dtype_map:
+                    raise AssetBlockedError(f"Unsupported tensor dtype {dtype_tag} for {name}")
+                tensors[name] = np.frombuffer(raw, dtype=np.dtype(dtype_map[dtype_tag]).newbyteorder("<")).reshape(shape).copy()
+        except VerificationError as exc:
+            raise AssetBlockedError(f"FLAME Open safetensors verification failed: {exc}") from exc
+    else:
+        raise AssetBlockedError(f"Unsupported safe FLAME Open format: {target.suffix}")
+
+    return ParametricHeadAsset(
+        name=entry["id"],
+        v_template=tensors["v_template"],
+        shapedirs=tensors["shapedirs"],
+        exprdirs=tensors["exprdirs"],
+        faces=np.asarray(tensors["faces"], dtype=np.int32),
+        landmark_indices=np.asarray(tensors["landmark_indices"], dtype=np.int32),
+        contour_indices=np.asarray(tensors["contour_indices"], dtype=np.int32),
+        iod_pair=(int(tensors["iod_pair"][0]), int(tensors["iod_pair"][1])),
+    )
+
+
+def deform_vertices(asset: ParametricHeadAsset, shape: np.ndarray, expr: np.ndarray) -> np.ndarray:
+    """Compute v = v_template + shapedirs @ shape + exprdirs @ expr in world meters."""
+    s = ensure_finite(shape, "shape").reshape(-1)
+    e = ensure_finite(expr, "expr").reshape(-1)
+    if s.shape[0] != asset.shapedirs.shape[2] or e.shape[0] != asset.exprdirs.shape[2]:
+        raise CalibrationError("Shape or expression vector dimension mismatch")
+    return asset.v_template + asset.shapedirs @ s + asset.exprdirs @ e
+
+
+def project_points(
+    points_world: np.ndarray,
+    intrinsics: CameraIntrinsics,
+    extrinsics: CameraExtrinsics,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Project 3D world points (meters) to 2D pixels; returns (uv, z_cam, valid_mask)."""
+    pts = ensure_finite(points_world, "points_world")
+    rot = extrinsics.rotation_matrix()
+    cam = pts @ rot.T + extrinsics.tvec
+    z = cam[:, 2]
+    valid = z > MIN_DEPTH_M
+    safe_z = np.where(valid, z, 1.0)
+    u = intrinsics.fx * (cam[:, 0] / safe_z) + intrinsics.cx
+    v = intrinsics.fy * (cam[:, 1] / safe_z) + intrinsics.cy
+    return np.column_stack([u, v]), z, valid
+
+
+def compute_vertex_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Area-weighted per-vertex unit normals in world space."""
+    v0 = vertices[faces[:, 0]]
+    v1 = vertices[faces[:, 1]]
+    v2 = vertices[faces[:, 2]]
+    fn = np.cross(v1 - v0, v2 - v0)
+    normals = np.zeros_like(vertices, dtype=np.float64)
+    np.add.at(normals, faces[:, 0], fn)
+    np.add.at(normals, faces[:, 1], fn)
+    np.add.at(normals, faces[:, 2], fn)
+    norms = np.linalg.norm(normals, axis=1, keepdims=True)
+    return np.divide(normals, np.maximum(norms, 1e-12))
+
+
+def huber_sqrt_weights(residuals: np.ndarray, delta: float) -> np.ndarray:
+    """Square-root IRLS weights for Huber robust loss with threshold delta (pixels)."""
+    abs_r = np.abs(residuals)
+    w = np.where(abs_r <= delta, 1.0, np.sqrt(delta / np.maximum(abs_r, 1e-12)))
+    return w
+
+
+@dataclass(frozen=True)
+class ViewObservation:
+    """2D observations for one calibrated or uncalibrated view."""
+
+    landmarks_px: np.ndarray           # (L, 2) pixels
+    landmark_weights: np.ndarray       # (L,) >= 0
+    silhouette_px: np.ndarray | None = None  # (M, 2) observed contour pixels
+
+
+@dataclass(frozen=True)
+class BundleAdjustmentResult:
+    intrinsics: CameraIntrinsics
+    extrinsics: list[CameraExtrinsics]
+    shape: np.ndarray
+    expressions: list[np.ndarray]
+    nme_iod: float
+    mean_px_error: float
+    median_px_error: float
+    max_px_error: float
+    rejected_outliers: int
+    confidence_atlas: np.ndarray
+    observed_vertex_counts: np.ndarray
+    iterations: int
+
+
+def _soft_silhouette_residuals(
+    proj_contour: np.ndarray,
+    observed_contour: np.ndarray,
+) -> np.ndarray:
+    """Nearest observed boundary point residual (dx, dy) for each projected contour vertex."""
+    diff = proj_contour[:, None, :] - observed_contour[None, :, :]
+    dist2 = np.sum(diff * diff, axis=2)
+    nearest = np.argmin(dist2, axis=1)
+    return (proj_contour - observed_contour[nearest]).ravel()
+
+
+def evaluate_reprojection(
+    asset: ParametricHeadAsset,
+    intrinsics: CameraIntrinsics,
+    extrinsics: CameraExtrinsics,
+    shape: np.ndarray,
+    expr: np.ndarray,
+    obs: ViewObservation,
+    outlier_mask: np.ndarray | None = None,
+) -> dict[str, float]:
+    """Compute pixel and inter-ocular-normalized landmark errors without NaNs."""
+    verts = deform_vertices(asset, shape, expr)
+    lm_3d = verts[asset.landmark_indices]
+    proj, _, valid = project_points(lm_3d, intrinsics, extrinsics)
+    if not np.all(valid):
+        raise CalibrationError("Landmarks behind camera during reprojection evaluation")
+    err = np.linalg.norm(proj - obs.landmarks_px, axis=1)
+    keep = obs.landmark_weights > 0
+    if outlier_mask is not None:
+        keep = keep & (~outlier_mask)
+    if not np.any(keep):
+        raise CalibrationError("No inlier landmarks remain for evaluation")
+    kept_err = err[keep]
+    p_a = obs.landmarks_px[asset.iod_pair[0]]
+    p_b = obs.landmarks_px[asset.iod_pair[1]]
+    iod = max(float(np.linalg.norm(p_a - p_b)), 1.0)
+    mean_px = float(np.mean(kept_err))
+    return {
+        "nme_iod": mean_px / iod,
+        "mean_px_error": mean_px,
+        "median_px_error": float(np.median(kept_err)),
+        "max_px_error": float(np.max(kept_err)),
+    }
+
+
+def compute_confidence_atlas(
+    asset: ParametricHeadAsset,
+    intrinsics: CameraIntrinsics,
+    extrinsics_list: Sequence[CameraExtrinsics],
+    shape: np.ndarray,
+    expressions: Sequence[np.ndarray],
+    per_view_nme: Sequence[float],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Per-vertex geometric confidence in [0, 1]; unobserved/back-facing vertices stay 0.0."""
+    n_verts = asset.v_template.shape[0]
+    conf = np.zeros(n_verts, dtype=np.float64)
+    counts = np.zeros(n_verts, dtype=np.int32)
+
+    for ext, expr, nme in zip(extrinsics_list, expressions, per_view_nme, strict=True):
+        verts = deform_vertices(asset, shape, expr)
+        normals = compute_vertex_normals(verts, asset.faces)
+        rot = ext.rotation_matrix()
+        cam = verts @ rot.T + ext.tvec
+        normals_cam = normals @ rot.T
+        proj, z, valid = project_points(verts, intrinsics, ext)
+        in_bounds = (
+            valid
+            & (proj[:, 0] >= 0.0)
+            & (proj[:, 0] < intrinsics.width)
+            & (proj[:, 1] >= 0.0)
+            & (proj[:, 1] < intrinsics.height)
+        )
+        # Camera looks along +Z_cam, so visible surfaces have view_dir = -cam/||cam|| with dot(n, view_dir) > 0.
+        view_dir = -cam / np.maximum(np.linalg.norm(cam, axis=1, keepdims=True), 1e-12)
+        cos_theta = np.sum(normals_cam * view_dir, axis=1)
+        vis = in_bounds & (z > MIN_DEPTH_M) & (cos_theta > 0.15)
+        quality = math.exp(-min(nme, 0.5) * 8.0)
+        counts[vis] += 1
+        conf[vis] += np.clip(cos_theta[vis], 0.0, 1.0) * quality
+
+    nonzero = counts > 0
+    conf[nonzero] = np.clip(conf[nonzero] / np.maximum(counts[nonzero], 1), 0.0, 1.0)
+    return conf, counts
+
+
+def fit_multiview(
+    asset: ParametricHeadAsset,
+    observations: Sequence[ViewObservation],
+    init_intrinsics: CameraIntrinsics,
+    init_extrinsics: Sequence[CameraExtrinsics],
+    init_shape: np.ndarray | None = None,
+    init_expressions: Sequence[np.ndarray] | None = None,
+    *,
+    optimize_intrinsics: bool = True,
+    freeze_shape: bool = False,
+    huber_delta_px: float = 4.0,
+    outlier_threshold_px: float = 12.0,
+    silhouette_weight: float = 0.2,
+    shape_reg: float = 0.05,
+    expr_reg: float = 0.05,
+    max_iters: int = 35,
+) -> BundleAdjustmentResult:
+    """Joint multi-view Levenberg-Marquardt bundle adjustment with IRLS outlier rejection."""
+    n_views = len(observations)
+    if n_views == 0 or len(init_extrinsics) != n_views:
+        raise CalibrationError("Provide at least one view with matching initial extrinsics")
+
+    k_shape = asset.shapedirs.shape[2]
+    k_expr = asset.exprdirs.shape[2]
+    shape0 = np.zeros(k_shape) if init_shape is None else ensure_finite(init_shape, "init_shape").reshape(k_shape)
+    exprs0 = (
+        [np.zeros(k_expr) for _ in range(n_views)]
+        if init_expressions is None
+        else [ensure_finite(e, "init_expr").reshape(k_expr) for e in init_expressions]
+    )
+    if len(exprs0) != n_views:
+        raise CalibrationError("init_expressions length mismatch")
+
+    # Parameter vector: [optional log_f_scale, optional shape(K_s), view_0(delta_omega3, tvec3, exprK_e), ...]
+    # Rotations use SO(3) manifold tangent retraction R_i = exp([delta_omega_i]_x) @ R_base[i]
+    # to stay singularity-free across all angles (including theta == pi).
+    f_offset = 1 if optimize_intrinsics else 0
+    s_dim = 0 if freeze_shape else k_shape
+    view_stride = 6 + k_expr
+    base_rots = [validate_rotation_matrix(ext.rotation_matrix()) for ext in init_extrinsics]
+    params = np.zeros(f_offset + s_dim + n_views * view_stride, dtype=np.float64)
+    if not freeze_shape:
+        params[f_offset:f_offset + s_dim] = shape0
+    for i, (ext, exp) in enumerate(zip(init_extrinsics, exprs0, strict=True)):
+        base = f_offset + s_dim + i * view_stride
+        params[base + 3:base + 6] = ext.tvec
+        params[base + 6:base + view_stride] = exp
+
+    inlier_masks = [obs.landmark_weights > 0 for obs in observations]
+
+    def unpack(
+        vec: np.ndarray,
+        rots: Sequence[np.ndarray],
+    ) -> tuple[CameraIntrinsics, np.ndarray, list[np.ndarray], list[np.ndarray], list[np.ndarray]]:
+        if optimize_intrinsics:
+            scale = math.exp(max(-1.0, min(1.0, float(vec[0]))))
+            intr = CameraIntrinsics(
+                fx=init_intrinsics.fx * scale,
+                fy=init_intrinsics.fy * scale,
+                cx=init_intrinsics.cx,
+                cy=init_intrinsics.cy,
+                width=init_intrinsics.width,
+                height=init_intrinsics.height,
+            )
+        else:
+            intr = init_intrinsics
+        sh = shape0 if freeze_shape else vec[f_offset:f_offset + s_dim]
+        rot_list, tvec_list, exp_list = [], [], []
+        for i in range(n_views):
+            base = f_offset + s_dim + i * view_stride
+            rot_list.append(rodrigues_to_matrix(vec[base:base + 3]) @ rots[i])
+            tvec_list.append(vec[base + 3:base + 6])
+            exp_list.append(vec[base + 6:base + view_stride])
+        return intr, sh, rot_list, tvec_list, exp_list
+
+    def _compute_huber_weights(
+        vec: np.ndarray,
+        rots: Sequence[np.ndarray],
+        masks: list[np.ndarray],
+    ) -> tuple[list[np.ndarray], list[np.ndarray | None]]:
+        intr, sh, rot_list, tvec_list, exp_list = unpack(vec, rots)
+        lm_weights_list, sil_weights_list = [], []
+        for obs, rot, tvec, exp, mask in zip(observations, rot_list, tvec_list, exp_list, masks, strict=True):
+            verts = deform_vertices(asset, sh, exp)
+            lm_cam = verts[asset.landmark_indices] @ rot.T + tvec
+            z = np.maximum(lm_cam[:, 2], MIN_DEPTH_M)
+            lm_proj = np.column_stack([
+                intr.fx * (lm_cam[:, 0] / z) + intr.cx,
+                intr.fy * (lm_cam[:, 1] / z) + intr.cy,
+            ])
+            err_2d = np.linalg.norm(lm_proj - obs.landmarks_px, axis=1)
+            w = np.where(mask, huber_sqrt_weights(err_2d, huber_delta_px) * np.sqrt(obs.landmark_weights), 0.0)
+            lm_weights_list.append(w)
+            if obs.silhouette_px is not None and len(obs.silhouette_px) > 0 and silhouette_weight > 0:
+                c_cam = verts[asset.contour_indices] @ rot.T + tvec
+                cz = np.maximum(c_cam[:, 2], MIN_DEPTH_M)
+                c_proj = np.column_stack([
+                    intr.fx * (c_cam[:, 0] / cz) + intr.cx,
+                    intr.fy * (c_cam[:, 1] / cz) + intr.cy,
+                ])
+                sil_res = _soft_silhouette_residuals(c_proj, obs.silhouette_px)
+                sil_weights_list.append(silhouette_weight * huber_sqrt_weights(sil_res, huber_delta_px * 2.0))
+            else:
+                sil_weights_list.append(None)
+        return lm_weights_list, sil_weights_list
+
+    def residual_vector(
+        vec: np.ndarray,
+        rots: Sequence[np.ndarray],
+        lm_weights_list: list[np.ndarray],
+        sil_weights_list: list[np.ndarray | None],
+    ) -> np.ndarray:
+        intr, sh, rot_list, tvec_list, exp_list = unpack(vec, rots)
+        parts = []
+        for obs, rot, tvec, exp, lm_w, sil_w in zip(
+            observations, rot_list, tvec_list, exp_list, lm_weights_list, sil_weights_list, strict=True
+        ):
+            verts = deform_vertices(asset, sh, exp)
+            lm_cam = verts[asset.landmark_indices] @ rot.T + tvec
+            z = lm_cam[:, 2]
+            if not np.all(z > MIN_DEPTH_M):
+                raise CalibrationError("Invalid camera depth during optimization")
+            lm_proj = np.column_stack([
+                intr.fx * (lm_cam[:, 0] / z) + intr.cx,
+                intr.fy * (lm_cam[:, 1] / z) + intr.cy,
+            ])
+            diff = (lm_proj - obs.landmarks_px) * lm_w[:, None]
+            parts.append(diff.ravel())
+            if sil_w is not None and obs.silhouette_px is not None:
+                c_cam = verts[asset.contour_indices] @ rot.T + tvec
+                cz = c_cam[:, 2]
+                if np.all(cz > MIN_DEPTH_M):
+                    c_proj = np.column_stack([
+                        intr.fx * (c_cam[:, 0] / cz) + intr.cx,
+                        intr.fy * (c_cam[:, 1] / cz) + intr.cy,
+                    ])
+                    sil_res = _soft_silhouette_residuals(c_proj, obs.silhouette_px)
+                    parts.append(sil_w * sil_res)
+            parts.append(math.sqrt(expr_reg) * exp)
+        if not freeze_shape:
+            parts.append(math.sqrt(shape_reg) * sh)
+        if optimize_intrinsics:
+            parts.append(np.array([0.5 * vec[0]]))
+        return ensure_finite(np.concatenate(parts), "residual_vector")
+
+    def _run_lm(
+        vec_init: np.ndarray,
+        rots_init: Sequence[np.ndarray],
+        masks: list[np.ndarray],
+        step_limit: int,
+    ) -> tuple[np.ndarray, list[np.ndarray], int]:
+        vec = vec_init.copy()
+        rots = [r.copy() for r in rots_init]
+        damping = 1e-2
+        eps = 1e-5
+        iters_done = 0
+        for it in range(step_limit):
+            iters_done = it + 1
+            lm_w, sil_w = _compute_huber_weights(vec, rots, masks)
+            r0 = residual_vector(vec, rots, lm_w, sil_w)
+            cost0 = 0.5 * float(np.dot(r0, r0))
+
+            jac = np.zeros((r0.shape[0], vec.shape[0]), dtype=np.float64)
+            for j in range(vec.shape[0]):
+                step = eps * max(1.0, abs(float(vec[j])))
+                cand = vec.copy()
+                cand[j] += step
+                jac[:, j] = (residual_vector(cand, rots, lm_w, sil_w) - r0) / step
+
+            jtj = jac.T @ jac
+            jtr = jac.T @ r0
+            diag = np.maximum(np.diag(jtj), 1e-6)
+            accepted = False
+            converged = False
+            for _ in range(7):
+                lhs = jtj + damping * np.diag(diag)
+                try:
+                    delta = np.linalg.solve(lhs, -jtr)
+                except np.linalg.LinAlgError:
+                    damping *= 10.0
+                    continue
+                cand = vec + delta
+                try:
+                    r_cand = residual_vector(cand, rots, lm_w, sil_w)
+                except CalibrationError:
+                    damping *= 10.0
+                    continue
+                cost_cand = 0.5 * float(np.dot(r_cand, r_cand))
+                if cost_cand < cost0:
+                    rel = (cost0 - cost_cand) / max(cost0, 1e-12)
+                    for i in range(n_views):
+                        base = f_offset + s_dim + i * view_stride
+                        rots[i] = project_to_so3(rodrigues_to_matrix(cand[base:base + 3]) @ rots[i])
+                        cand[base:base + 3] = 0.0
+                    vec = cand
+                    damping = max(1e-6, damping * 0.4)
+                    accepted = True
+                    converged = rel < 1e-7 or float(np.linalg.norm(delta)) < 1e-6
+                    break
+                damping *= 5.0
+            if not accepted or converged:
+                break
+        return vec, rots, iters_done
+
+    def _update_inlier_masks(vec: np.ndarray, rots: Sequence[np.ndarray]) -> None:
+        intr, sh, rot_list, tvec_list, exp_list = unpack(vec, rots)
+        for idx, (obs, rot, tvec, exp) in enumerate(zip(observations, rot_list, tvec_list, exp_list, strict=True)):
+            verts = deform_vertices(asset, sh, exp)
+            lm_cam = verts[asset.landmark_indices] @ rot.T + tvec
+            lm_proj = np.column_stack([
+                intr.fx * (lm_cam[:, 0] / lm_cam[:, 2]) + intr.cx,
+                intr.fy * (lm_cam[:, 1] / lm_cam[:, 2]) + intr.cy,
+            ])
+            err = np.linalg.norm(lm_proj - obs.landmarks_px, axis=1)
+            candidate_inliers = (obs.landmark_weights > 0) & (err <= outlier_threshold_px)
+            if np.sum(candidate_inliers) >= 6:
+                inlier_masks[idx] = candidate_inliers
+
+    # Phase 1: IRLS Huber-robust fit on all valid landmarks so gross outliers cannot hijack alignment.
+    phase1_iters = max(12, (max_iters * 2) // 3)
+    params, base_rots, it1 = _run_lm(params, base_rots, inlier_masks, phase1_iters)
+    _update_inlier_masks(params, base_rots)
+
+    # Phase 2: Polish on inliers and re-verify inlier set cleanly.
+    phase2_iters = max(8, max_iters - it1)
+    params, base_rots, it2 = _run_lm(params, base_rots, inlier_masks, phase2_iters)
+    _update_inlier_masks(params, base_rots)
+    iters_done = it1 + it2
+
+    intr, sh, rot_list, tvec_list, exps = unpack(params, base_rots)
+    canon_exts = [CameraExtrinsics(matrix_to_rodrigues(project_to_so3(rot)), tvec) for rot, tvec in zip(rot_list, tvec_list, strict=True)]
+    view_metrics = [
+        evaluate_reprojection(asset, intr, ext, sh, exp, obs, outlier_mask=~mask)
+        for ext, exp, obs, mask in zip(canon_exts, exps, observations, inlier_masks, strict=True)
+    ]
+    rejected_outliers = int(
+        sum(int(np.sum((obs.landmark_weights > 0) & (~mask))) for obs, mask in zip(observations, inlier_masks, strict=True))
+    )
+    mean_nme = float(np.mean([m["nme_iod"] for m in view_metrics]))
+    mean_px = float(np.mean([m["mean_px_error"] for m in view_metrics]))
+    median_px = float(np.median([m["median_px_error"] for m in view_metrics]))
+    max_px = float(np.max([m["max_px_error"] for m in view_metrics]))
+    atlas, obs_counts = compute_confidence_atlas(
+        asset, intr, canon_exts, sh, exps, [m["nme_iod"] for m in view_metrics]
+    )
+    return BundleAdjustmentResult(
+        intrinsics=intr,
+        extrinsics=canon_exts,
+        shape=sh,
+        expressions=exps,
+        nme_iod=mean_nme,
+        mean_px_error=mean_px,
+        median_px_error=median_px,
+        max_px_error=max_px,
+        rejected_outliers=rejected_outliers,
+        confidence_atlas=atlas,
+        observed_vertex_counts=obs_counts,
+        iterations=iters_done,
+    )
