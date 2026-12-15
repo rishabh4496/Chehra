@@ -1,15 +1,19 @@
 {
   "schema_version": 1,
-  "stage": "11",
-  "status": "COMPLETE",
-  "review": "APPROVED",
-  "commit": "fa8a4dfc0caf5e9a5a18d21ddd743027a19ca95e",
+  "stage": "12",
+  "status": "AWAITING_REVIEW",
+  "review": "PENDING",
+  "commit": "5d018fa315756315dec13b3fbe46913d239accf5",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [],
+  "blockers": [
+    "Real-media acceptance (held-out views, 360 preview, saved identity) needs a consented capture with a recorded subject authorization per docs/consent.md; the Stage 10 video's run was withdrawn.",
+    "Gaussian avatar needs an owner dependency decision on PyTorch and gsplat (owner chose mesh-texture first on 2026-12-16).",
+    "Stage 10 and 11 real-media evidence used the same video and needs re-validation on consented media."
+  ],
   "deferred_release_blockers": [
     {
       "blocker": "Trusted release signing identity and deployment allowlist not provisioned.",
@@ -22,124 +26,55 @@
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
-  "next_stage": "12",
-  "advance_allowed": true,
-  "review_record": "docs/stages/11/re-review.md",
+  "next_stage": "13",
+  "advance_allowed": false,
+  "review_record": null,
   "previous_stage": {
-    "stage": "10",
-    "commit": "299661a54add0e5588c9753c876487983277a6f1",
-    "closure_commit": "b4fc0e46f3ed3bb40dfc3c3e7c488c5905ee4939",
+    "stage": "11",
+    "commit": "fa8a4dfc0caf5e9a5a18d21ddd743027a19ca95e",
+    "closure_commit": "e62cd355ba009a3cdf9014664e38103220512fab",
     "review": "APPROVED",
-    "review_record": "docs/stages/10/review-6.md"
+    "review_record": "docs/stages/11/re-review.md"
   },
   "token_usage": null,
   "worktree": {
     "owner": "Claude Opus 5.5",
-    "path": "G:\\workspace\\Chehra-stage11",
-    "branch": "stage/11-multiview-uncertainty"
+    "path": "G:\\workspace\\Chehra-stage12",
+    "branch": "stage/12-texture-avatar"
   },
-  "evidence": "docs/stages/11/evidence.md",
+  "evidence": "docs/stages/12/evidence.md",
   "reviewer": {
-    "preferred": "Opus High",
-    "actual": "Claude Sonnet 5.5 subagent, fresh context, separate detached checkout; not the author; effort not verifiable",
-    "verdict": "APPROVED_WITH_LIMITATIONS",
-    "arrangement": "Owner chose on 2026-12-16 a fresh-context Claude Sonnet 5.5 subagent in a separate detached checkout; the author is Claude Opus 5.5.",
-    "first_review": {
-      "actual": "Claude Sonnet 5.5 subagent, fresh context, detached checkout at c325a5f; not the author",
-      "verdict": "CHANGES_REQUIRED",
-      "record": "docs/stages/11/review.md",
-      "reviewed_commit": "c325a5f"
-    },
-    "re_review": {
-      "verdict": "APPROVED_WITH_LIMITATIONS",
-      "record": "docs/stages/11/re-review.md",
-      "reviewed_commit": "fa8a4dfc0caf5e9a5a18d21ddd743027a19ca95e",
-      "limitations": [
-        "covariance tests catch a 30% error, probably not much smaller ones",
-        "real 10x6 uncertainty overconfident (coverage 0.61) with no gain over the template",
-        "visibility ignores shape, expression and self-occlusion; evaluator stops on a too-sparse held-out view"
-      ]
-    }
+    "preferred": "Sol 6.2 High",
+    "actual": null,
+    "verdict": "PENDING",
+    "arrangement": "Owner chose a fresh-context Claude Sonnet 5.5 subagent in a separate detached checkout; author is Claude Opus 5.5."
   },
   "validation": {
-    "calibration_tests": "46 ran, 3 skipped (system); 46 ran, 0 skipped (pinned runtime, owner bundle)",
+    "texture_tests": 16,
+    "calibration_tests": "46 ran, 3 skipped (system); 46, 0 skipped (pinned)",
     "reference_passed": 36,
-    "project_passed": 35,
-    "project_skipped": 1,
     "ipc_passed": 12,
     "registry_passed": 33,
     "scheduler_passed": 9,
     "charter_passed": 9,
+    "project_passed": 35,
+    "project_skipped": 1,
     "exit_code": 0,
     "dependency_scan_findings": 0,
-    "real_held_out_view_run": true,
-    "evaluation_record": "docs/stages/11/evaluation.json",
-    "synthetic_uncertainty": {
-      "coefficient_z_std": [
-        1.05,
-        1.057
+    "mutations_caught": 5,
+    "real_media_evaluation": "withdrawn (consent)",
+    "benchmark_record": "docs/stages/12/benchmark.json",
+    "benchmark": {
+      "fuse_seconds": 6.33,
+      "render_seconds": [
+        0.27,
+        0.29
       ],
-      "coverage_2sigma": [
-        0.95,
-        0.944
+      "held_out_psnr_db": [
+        41.16,
+        40.94
       ],
-      "held_out_ratio": [
-        0.83,
-        0.87
-      ],
-      "held_out_coverage_95": [
-        0.958,
-        0.947
-      ],
-      "noise_px": [
-        0.5,
-        2.0
-      ]
-    },
-    "real_held_out": {
-      "10x6": {
-        "held_out_nme": [
-          0.0742,
-          0.0778
-        ],
-        "template_nme": [
-          0.071,
-          0.0801
-        ],
-        "error_to_predicted_ratio": [
-          5.04,
-          4.56
-        ],
-        "coverage_95": [
-          0.61,
-          0.61
-        ],
-        "note": "ratio is mean squared error over predicted variance; in RMS pixels the fit is about 2.2x overconfident"
-      },
-      "50x10": {
-        "held_out_nme": [
-          0.0498,
-          0.0519
-        ],
-        "template_nme": [
-          0.0831,
-          0.0851
-        ],
-        "error_to_predicted_ratio": [
-          1.13,
-          0.73
-        ],
-        "coverage_95": [
-          0.88,
-          0.92
-        ],
-        "warning": "shape norm 87, implausible"
-      }
-    },
-    "mutations_caught": 8
-  },
-  "implementation_commits": [
-    "9b299ffb151b528e2b29c01d4ca8cb1c09340908",
-    "5335e0c720b3a4b22febd17c920caea1a5a6d2a8"
-  ]
+      "texture": "procedural, no person data"
+    }
+  }
 }
