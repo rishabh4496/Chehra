@@ -1,7 +1,8 @@
-# Stage 08 handoff
+# Stage 09 handoff
 
-**COMPLETE, approved with limitations.** Read [re-review.md](docs/stages/08/re-review.md), [authorized validation](docs/stages/08/authorized-validation.md) and [runtime.md](docs/stages/08/runtime.md).
+Status **AWAITING_REVIEW**. Independent review required before Stage 10.
 
-- Owner Codex GPT-6.2 Sol. Reviewer Claude Sonnet 5.5 (effort unverified). Implementation `d4a77b006cc2c8e3f6273c6d20ff8fdee7761087`. Branch `stage/08-identity-ingestion`.
-- Stage 09 prerequisites met. Do not treat reference yaw as calibrated pose; keep private media, consent records and signing keys outside Git.
-- Open items for later stages: right-side and mixed-subject real captures, threshold calibration, production model signing key, runtime packaging (Stage 36).
+- Owner Claude Sonnet 5.5. Worktree `G:\workspace\Chehra-stage09`. Branch `stage/09-capture-planning`. Implementation `cca6dfde836fc8b1c836c71436ace3a928c9a5eb`, based on approved Stage 08 `92ed2a8`.
+- Read [STAGE_CURRENT.md](STAGE_CURRENT.md) and [evidence.md](docs/stages/09/evidence.md). Verify: `python -B -m unittest discover -s tests/reference` (also with the hash-pinned runtime), project, ipc, registry, scheduler, charter suites, `npm run build --prefix apps/desktop`, and Playwright `tests/e2e/test_project_ui.py` with the Python 3.10 interpreter.
+- Not verified: calibration on real labelled photographs, blendshape behaviour on a real face, native Tauri, CI, screen reader. Known-angle fixtures are analytic matrices.
+- Preferred reviewer: Sonnet Medium (Codex fallback only if unavailable). Do not advance until approval is recorded.

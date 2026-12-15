@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "stage": "08",
-  "status": "COMPLETE",
-  "review": "APPROVED",
-  "commit": "d4a77b006cc2c8e3f6273c6d20ff8fdee7761087",
+  "stage": "09",
+  "status": "AWAITING_REVIEW",
+  "review": "PENDING",
+  "commit": "cca6dfde836fc8b1c836c71436ace3a928c9a5eb",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
@@ -15,70 +15,42 @@
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
-  "next_stage": "09",
-  "advance_allowed": true,
-  "review_record": "docs/stages/08/re-review.md",
+  "next_stage": "10",
+  "advance_allowed": false,
+  "review_record": null,
   "previous_stage": {
-    "stage": "07",
-    "commit": "9b394076e2a05b2c9689c6d2cb03078be20bb154",
-    "closure_commit": "36fa6727c0145df2d20435955bf066ba86eb024e",
-    "published_closure": "36fa6727c0145df2d20435955bf066ba86eb024e",
+    "stage": "08",
+    "commit": "d4a77b006cc2c8e3f6273c6d20ff8fdee7761087",
+    "closure_commit": "92ed2a8c22ad7ac4ebd3aafa1f05079f8d2fa288",
     "review": "APPROVED",
-    "review_record": "docs/stages/07/re-review.md"
+    "review_record": "docs/stages/08/re-review.md"
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Codex GPT-6.2 Sol",
-    "path": "G:\\workspace\\Chehra-stage08-fix",
-    "branch": "stage/08-fix-local"
+    "owner": "Claude Sonnet 5.5",
+    "path": "G:\\workspace\\Chehra-stage09",
+    "branch": "stage/09-capture-planning"
   },
-  "evidence": "docs/stages/08/authorized-validation.md",
+  "evidence": "docs/stages/09/evidence.md",
   "reviewer": {
-    "preferred": "Sonnet High",
-    "actual": "Claude Sonnet 5.5 (effort unverified)",
-    "verdict": "APPROVED_WITH_LIMITATIONS",
-    "previous_review": "Claude Sonnet 5.5, CHANGES_REQUIRED",
-    "record": "docs/stages/08/re-review.md",
-    "earlier_attempts": [
-      {
-        "reviewer": "Sonnet High",
-        "exit_code": 1,
-        "result": "API ENOTFOUND"
-      },
-      {
-        "reviewer": "Codex fallback",
-        "exit_code": 1,
-        "result": "State database and app server access denied"
-      }
-    ]
+    "preferred": "Sonnet Medium",
+    "actual": null,
+    "verdict": null
   },
   "validation": {
-    "synthetic_reference_tests_passed": 5,
+    "reference_tests_passed": 34,
+    "project_tests_passed": 36,
     "ipc_tests_passed": 12,
-    "reference_ui_e2e_passed": 1,
-    "real_fixture_acceptance": false,
-    "absolute_angle_calibration_verified": false,
-    "reference_tests_passed": 21,
-    "authorized_ui_test_passed": 1,
-    "project_tests_passed": 34,
-    "project_tests_skipped": 2,
     "registry_tests_passed": 31,
-    "signed_model_synthetic_cpu_smoke": true,
-    "signed_model_browser_smoke": true,
-    "reviewer_reproduced": {
-      "reference": 21,
-      "project": 36,
-      "ipc": 12,
-      "registry": 31,
-      "scheduler": 9,
-      "charter": 9,
-      "e2e_run": 7,
-      "e2e_skipped": 2,
-      "osv_packages": 459,
-      "osv_findings": 0,
-      "pinned_runtime_install": true,
-      "real_detector_noise_smoke": true
-    }
+    "scheduler_tests_passed": 9,
+    "charter_tests_passed": 9,
+    "project_ui_e2e_run": 6,
+    "project_ui_e2e_skipped": 2,
+    "design_e2e_passed": 1,
+    "pinned_runtime_reference_tests_passed": 34,
+    "known_angle_grid": "17 yaw x 9 pitch",
+    "real_face_run": false,
+    "exit_code": 0
   },
   "published_baseline": "3334cfb6a9a2cc8656d0557800deb2159bfe7831"
 }
