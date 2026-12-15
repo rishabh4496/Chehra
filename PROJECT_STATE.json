@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "stage": "12",
-  "status": "AWAITING_REVIEW",
-  "review": "PENDING",
-  "commit": "12c23417bddfbede3ccaf6db9dad449c6804c8ba",
+  "status": "BLOCKED",
+  "review": "APPROVED",
+  "commit": "553cd7b0a5ec058cc45f631a3b62b46404785f52",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
@@ -28,7 +28,7 @@
   },
   "next_stage": "13",
   "advance_allowed": false,
-  "review_record": "docs/stages/12/review.md",
+  "review_record": "docs/stages/12/re-review.md",
   "previous_stage": {
     "stage": "11",
     "commit": "fa8a4dfc0caf5e9a5a18d21ddd743027a19ca95e",
@@ -45,8 +45,8 @@
   "evidence": "docs/stages/12/evidence.md",
   "reviewer": {
     "preferred": "Sol 6.2 High",
-    "actual": null,
-    "verdict": "PENDING",
+    "actual": "Claude Sonnet 5.5 subagent, fresh context, separate detached checkout; not the author; effort not verifiable",
+    "verdict": "APPROVED_WITH_LIMITATIONS",
     "arrangement": "Owner chose a fresh-context Claude Sonnet 5.5 subagent in a separate detached checkout; author is Claude Opus 5.5.",
     "first_review": {
       "actual": "Claude Sonnet 5.5 subagent, fresh context, detached checkout at 7493767; not the author",
@@ -54,6 +54,21 @@
       "scope": "mesh-texture path",
       "record": "docs/stages/12/review.md",
       "reviewed_commit": "74937679c0327bd1e3fe5f86b68461f98708458f"
+    },
+    "scope": "mesh-texture path only; full Stage 12 gate not met",
+    "re_review": {
+      "verdict": "APPROVED_WITH_LIMITATIONS",
+      "record": "docs/stages/12/re-review.md",
+      "reviewed_commit": "ebf73845d3d249ae0c7f4a78eff16f7abc960757",
+      "post_review_fixes": {
+        "commit": "553cd7b0a5ec058cc45f631a3b62b46404785f52",
+        "findings": [
+          1,
+          2
+        ],
+        "reviewed": false,
+        "verification": "reviewer's recommended fixes; 3 mutations each fail the suite"
+      }
     }
   },
   "validation": {
@@ -68,7 +83,7 @@
     "project_skipped": 1,
     "exit_code": 0,
     "dependency_scan_findings": 0,
-    "mutations_caught": 10,
+    "mutations_caught": 13,
     "real_media_evaluation": "withdrawn (consent)",
     "benchmark_record": "docs/stages/12/benchmark.json",
     "benchmark": {
@@ -86,6 +101,7 @@
   },
   "implementation_commits": [
     "5d018fa315756315dec13b3fbe46913d239accf5",
-    "12c23417bddfbede3ccaf6db9dad449c6804c8ba"
+    "12c23417bddfbede3ccaf6db9dad449c6804c8ba",
+    "553cd7b0a5ec058cc45f631a3b62b46404785f52"
   ]
 }

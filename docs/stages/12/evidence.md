@@ -72,6 +72,17 @@ The first review (Claude Sonnet 5.5, [review.md](review.md)) approved the mesh-t
 
 Tests: 21 texture tests. Five new mutations each fail the suite (exit 1): subject check removed, output guard removed, color range removed, overflow catch removed, save cell cap removed. Findings 5, 6, 8 and 9 stay open as limits: the fixed depth tolerance loses grazing texels near silhouettes, the flat baseline is weak, `run` has no end-to-end test without real media, and the render-time clamp is not independently tested.
 
+## Re-review
+
+The re-review ([re-review.md](re-review.md)) approved the mesh-texture scope with limitations at `ebf7384`. It found findings 1–3 and 7 fixed, finding 4 fixed for negative color (there is no upper bound in linear light), and 5, 6, 8 and 9 accurately documented. It added two non-blocking findings, both fixed in `553cd7b` as the reviewer recommended. These fixes were not re-reviewed.
+
+- A subject authorization with no video hash passed when the config also had none, though `prepare` then refused it. It is now rejected unless it is a 64-hex hash equal to the config's.
+- The ignore-rule test used a path already ignored through `exports/`. It now uses `docs/identity/…`.
+
+Mutations, each failing the suite (exit 1): hash presence check off, `identity.npz` ignore line removed, hash binding off.
+
+Stage 12 is **BLOCKED**, not complete. The mesh-texture scope is approved. Real-media acceptance and the Gaussian avatar remain open.
+
 ## Rollback
 
-Revert `12c2341`, `5d018fa` and the Stage 12 records commits. Delete the ignored `.cache/stage12`.
+Revert `553cd7b`, `12c2341`, `5d018fa` and the Stage 12 records commits. Delete the ignored `.cache/stage12`.
