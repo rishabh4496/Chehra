@@ -62,6 +62,16 @@ Mutations, each restored with `git checkout`: z-buffer visibility off (1 failing
 - The CPU renderer runs at about 0.3 s per frame. A GPU and WebGL preview are later stages.
 - The checkpointing the playbook asks for applies to Gaussian optimization. Closed-form fusion has nothing to checkpoint.
 
+## First review and fixes
+
+The first review (Claude Sonnet 5.5, [review.md](review.md)) approved the mesh-texture scope with limitations and no blocking findings. Fix `12c23417bddfbede3ccaf6db9dad449c6804c8ba` addresses findings 1–4 and 7:
+
+- Identity files are ignored anywhere in the repository. `--out` must be outside the repository or under `.cache`.
+- A real run needs `subject_authorization` in the config, checked before any decode. It must have `authorized_by: "subject"`, a subject reference, a purpose, a YYYY-MM-DD date, `permitted_operations` including `persistent_texture_identity`, and the video's SHA-256. It is still a file the operator supplies and cannot prove identity (`docs/consent.md` step 3). It does refuse owner-only declarations, and the Stage 10 consent record is now refused.
+- The loader refuses overflow and type errors cleanly and requires non-negative color. Saving refuses atlases that loading would refuse.
+
+Tests: 21 texture tests. Five new mutations each fail the suite (exit 1): subject check removed, output guard removed, color range removed, overflow catch removed, save cell cap removed. Findings 5, 6, 8 and 9 stay open as limits: the fixed depth tolerance loses grazing texels near silhouettes, the flat baseline is weak, `run` has no end-to-end test without real media, and the render-time clamp is not independently tested.
+
 ## Rollback
 
-Revert `5d018fa` and the Stage 12 records commit. Delete the ignored `.cache/stage12`.
+Revert `12c2341`, `5d018fa` and the Stage 12 records commits. Delete the ignored `.cache/stage12`.

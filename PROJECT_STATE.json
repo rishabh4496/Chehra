@@ -3,14 +3,14 @@
   "stage": "12",
   "status": "AWAITING_REVIEW",
   "review": "PENDING",
-  "commit": "5d018fa315756315dec13b3fbe46913d239accf5",
+  "commit": "12c23417bddfbede3ccaf6db9dad449c6804c8ba",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
   "blockers": [
-    "Real-media acceptance (held-out views, 360 preview, saved identity) needs a consented capture with a recorded subject authorization per docs/consent.md; the Stage 10 video's run was withdrawn.",
+    "Real-media acceptance (held-out views, 360 preview, saved identity) needs a consented capture whose config carries the subject's own recorded authorization (subject_authorization, bound to the video hash); the Stage 10 video has none and is refused.",
     "Gaussian avatar needs an owner dependency decision on PyTorch and gsplat (owner chose mesh-texture first on 2026-12-16).",
     "Stage 10 and 11 real-media evidence used the same video and needs re-validation on consented media."
   ],
@@ -28,7 +28,7 @@
   },
   "next_stage": "13",
   "advance_allowed": false,
-  "review_record": null,
+  "review_record": "docs/stages/12/review.md",
   "previous_stage": {
     "stage": "11",
     "commit": "fa8a4dfc0caf5e9a5a18d21ddd743027a19ca95e",
@@ -47,10 +47,17 @@
     "preferred": "Sol 6.2 High",
     "actual": null,
     "verdict": "PENDING",
-    "arrangement": "Owner chose a fresh-context Claude Sonnet 5.5 subagent in a separate detached checkout; author is Claude Opus 5.5."
+    "arrangement": "Owner chose a fresh-context Claude Sonnet 5.5 subagent in a separate detached checkout; author is Claude Opus 5.5.",
+    "first_review": {
+      "actual": "Claude Sonnet 5.5 subagent, fresh context, detached checkout at 7493767; not the author",
+      "verdict": "APPROVED_WITH_LIMITATIONS",
+      "scope": "mesh-texture path",
+      "record": "docs/stages/12/review.md",
+      "reviewed_commit": "74937679c0327bd1e3fe5f86b68461f98708458f"
+    }
   },
   "validation": {
-    "texture_tests": 16,
+    "texture_tests": 21,
     "calibration_tests": "46 ran, 3 skipped (system); 46, 0 skipped (pinned)",
     "reference_passed": 36,
     "ipc_passed": 12,
@@ -61,7 +68,7 @@
     "project_skipped": 1,
     "exit_code": 0,
     "dependency_scan_findings": 0,
-    "mutations_caught": 5,
+    "mutations_caught": 10,
     "real_media_evaluation": "withdrawn (consent)",
     "benchmark_record": "docs/stages/12/benchmark.json",
     "benchmark": {
@@ -76,5 +83,9 @@
       ],
       "texture": "procedural, no person data"
     }
-  }
+  },
+  "implementation_commits": [
+    "5d018fa315756315dec13b3fbe46913d239accf5",
+    "12c23417bddfbede3ccaf6db9dad449c6804c8ba"
+  ]
 }
