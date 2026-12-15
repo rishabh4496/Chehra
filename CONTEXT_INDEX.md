@@ -12,6 +12,8 @@
 | Plugin activation and bootstrap checks | [SKILLS_LOCK.md](SKILLS_LOCK.md), [Stage 01 evidence](docs/stages/01/evidence.md) |
 | Model allowlist, licenses, SBOM, notices | [registry/models.json](registry/models.json), [Stage 02 audit](docs/stages/02/audit.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), `scripts/models.py` |
 | Installer trust, quarantine, audit and tests | [Stage 03 audit](docs/stages/03/audit.md), [Stage 03 evidence](docs/stages/03/evidence.md), [Stage 03 review](docs/stages/03/review.md) |
+| Camera fitting, landmark mapping, held-out protocol | [Stage 10 evidence](docs/stages/10/evidence.md), [mapping](docs/stages/10/mapping.md), `workers/python/calibration.py`, `scripts/evaluate_multiview.py` |
+| Visibility, shape uncertainty and calibration | [Stage 11 evidence](docs/stages/11/evidence.md), [evaluation](docs/stages/11/evaluation.json), `tests/calibration/test_uncertainty.py` |
 | Foundation and IPC | [Stage 04 evidence](docs/stages/04/evidence.md), [dependency audit](docs/stages/04/dependencies.md), [IPC schema](packages/contracts/ipc.schema.json) |
 | Hardware probe and scheduler | [Stage 05 evidence](docs/stages/05/evidence.md), [live probe](docs/stages/05/hardware.json) |
 | UX design system and desktop views | [MASTER.md](design-system/chehra/MASTER.md), [Stage 06 evidence](docs/stages/06/evidence.md), [tokens.css](apps/desktop/src/design-system/tokens.css), [tokens.ts](apps/desktop/src/design-system/tokens.ts) |

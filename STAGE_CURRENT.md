@@ -1,8 +1,9 @@
-# Stage 10 — Camera calibration and fitting
+# Stage 11 — Multi-view optimization and uncertainty
 
-Status **COMPLETE**. The sixth independent review approved the code and evidence with limitations. See [review-6.md](docs/stages/10/review-6.md). Stage 11 may start.
+Status **IN REVIEW**. Stage 12 is not authorized until an independent reviewer approves.
 
-- Implementation `0f655dbb581e00ea4cd4e130d1bd14b4e4390d17`, then fixes `c20a1cd`, `566b16b` and `299661a`, on `stage/10-camera-fitting`.
-- Read [evidence](docs/stages/10/evidence.md), [mapping and trust](docs/stages/10/mapping.md) and [held-out results](docs/stages/10/evaluation.json).
-- On 2026-12-16 the owner moved the missing release signing identity to Stage 36 as a release blocker. The local development signature is not a release credential, and nothing ships until a release signer is provisioned and trusted.
-- Open limitations: the landmark mapping is approximate at profile, intrinsics are a fixed heuristic, the result covers one subject, and the Windows junction tests need an unrestricted runner.
+- Implementation `9b299ff` on `stage/11-multiview-uncertainty`. Read [evidence](docs/stages/11/evidence.md) and [real results](docs/stages/11/evaluation.json).
+- Added: visibility-gated joint fitting, Laplace shape uncertainty with per-vertex std, per-region summaries, and a held-out uncertainty calibration check.
+- Synthetic: the shape posterior is calibrated (coefficient z std 1.05, 2σ coverage 0.95) and held-out 95% coverage is 0.95.
+- Real: at 10×6 the uncertainty is overconfident about fivefold (coverage 0.61), and the fitted identity no longer beats the template. 50×10 is near calibrated but its shape is implausible.
+- The release signing identity is a Stage 36 release blocker (owner decision, 2026-12-16).

@@ -1,29 +1,36 @@
 {
   "schema_version": 1,
-  "stage": "10",
-  "status": "COMPLETE",
-  "review": "APPROVED",
-  "commit": "299661a54add0e5588c9753c876487983277a6f1",
+  "stage": "11",
+  "status": "IN_REVIEW",
+  "review": "PENDING",
+  "commit": "9b299ff",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
   "blockers": [],
+  "deferred_release_blockers": [
+    {
+      "blocker": "Trusted release signing identity and deployment allowlist not provisioned.",
+      "owner_stage": "36",
+      "decision": "Owner chose on 2026-12-16 to defer the release signer to Stage 36 and close Stage 10; local development continues with the local development-signed manifest, which is not a release credential. Nothing ships until a release signer exists."
+    }
+  ],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
-  "next_stage": "11",
-  "advance_allowed": true,
-  "review_record": "docs/stages/10/review-6.md",
+  "next_stage": "12",
+  "advance_allowed": false,
+  "review_record": null,
   "previous_stage": {
-    "stage": "09",
-    "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
-    "closure_commit": "007b34a1491ce0290fc1da3dd8fddcd206f4a372",
+    "stage": "10",
+    "commit": "299661a54add0e5588c9753c876487983277a6f1",
+    "closure_commit": "b4fc0e4",
     "review": "APPROVED",
-    "review_record": "docs/stages/09/re-review.md"
+    "review_record": "docs/stages/10/review-6.md"
   },
   "token_usage": null,
   "worktree": {
@@ -31,112 +38,86 @@
     "path": "G:\\workspace\\Chehra-stage11",
     "branch": "stage/11-multiview-uncertainty"
   },
-  "evidence": "docs/stages/10/evidence.md",
+  "evidence": "docs/stages/11/evidence.md",
   "reviewer": {
     "preferred": "Opus High",
     "actual": null,
     "verdict": "PENDING",
-    "availability_note": "Preferred reviewer unavailable in prior review cycle; owner authorized independent Codex fallback.",
-    "previous_record": "docs/stages/10/review-2.md",
-    "third_review": {
-      "actual": "Claude Opus 5.5 (effort unverified; separate checkout; did not author 0f655db/a5a1a4d)",
-      "verdict": "CHANGES_REQUIRED",
-      "record": "docs/stages/10/review-3.md",
-      "reviewed_commits": [
-        "0f655dbb581e00ea4cd4e130d1bd14b4e4390d17",
-        "a5a1a4d"
-      ],
-      "owner_licence_confirmation": "Owner confirmed acceptance of the FLAME 2023 Open content restrictions directly to the reviewer on 2026-12-16."
-    },
-    "fourth_review": {
-      "actual": "fresh-context Claude Opus 5.5 subagent (same family as the c20a1cd author)",
-      "verdict": "CHANGES_REQUIRED",
-      "record": "docs/stages/10/review-4.md",
-      "reviewed_commit": "c20a1cdfeb39"
-    },
-    "fifth_review": {
-      "actual": "fresh-context Claude Opus 5.5 subagent (same family as the 566b16b author)",
-      "verdict": "APPROVED_WITH_LIMITATIONS",
-      "record": "docs/stages/10/review-5.md",
-      "reviewed_commits": [
-        "566b16b",
-        "49eb0ed",
-        "2770775"
-      ],
-      "owner_acceptance": "Owner accepted this same-family review on 2026-12-16 (\"Yes, accept\")."
-    },
-    "sixth_review": {
-      "preferred": "Opus High",
-      "actual": "Claude Sonnet 5.5 (effort unverified; separate checkout; not the author of 299661a)",
-      "verdict": "APPROVED_WITH_LIMITATIONS",
-      "record": "docs/stages/10/review-6.md",
-      "reviewed_commits": [
-        "299661a",
-        "88a5397"
-      ]
-    }
+    "arrangement": "Owner chose on 2026-12-16 a fresh-context Claude Sonnet 5.5 subagent in a separate detached checkout; the author is Claude Opus 5.5."
   },
   "validation": {
+    "calibration_tests": "42 ran, 3 skipped (system); 42 ran, 0 skipped (pinned runtime, owner bundle)",
     "reference_passed": 36,
-    "project_passed": 34,
-    "project_skipped": 2,
-    "project_initial_exit": 1,
-    "project_skip_reason": "Windows sandbox denied junction and symlink fixtures",
+    "project_passed": 35,
+    "project_skipped": 1,
     "ipc_passed": 12,
+    "registry_passed": 33,
     "scheduler_passed": 9,
     "charter_passed": 9,
-    "real_held_out_view_run": true,
-    "real_flame_open_fit": true,
-    "evaluation_record": "docs/stages/10/evaluation.json",
     "exit_code": 0,
     "dependency_scan_findings": 0,
-    "release_signer_provisioned": false,
-    "calibration_tests_passed": 33,
-    "pinned_runtime_calibration_tests_passed": 33,
-    "registry_tests_passed": 33,
+    "real_held_out_view_run": true,
+    "evaluation_record": "docs/stages/11/evaluation.json",
+    "synthetic_uncertainty": {
+      "coefficient_z_std": [
+        1.05,
+        1.057
+      ],
+      "coverage_2sigma": [
+        0.95,
+        0.944
+      ],
+      "held_out_ratio": [
+        0.83,
+        0.87
+      ],
+      "held_out_coverage_95": [
+        0.958,
+        0.947
+      ],
+      "noise_px": [
+        0.5,
+        2.0
+      ]
+    },
     "real_held_out": {
-      "protocol": "two-fold landmark split, landmark-only weak-perspective init, shared per-view normalizer, 5 degree buffer",
       "10x6": {
         "held_out_nme": [
-          0.0794,
-          0.0854
-        ],
-        "held_out_mean_px": [
-          12.83,
-          12.36
+          0.0742,
+          0.0778
         ],
         "template_nme": [
-          0.0821,
-          0.0926
+          0.071,
+          0.0801
         ],
-        "shape_coefficient_norm": 8.59
+        "error_to_predicted_ratio": [
+          5.04,
+          4.56
+        ],
+        "coverage_95": [
+          0.61,
+          0.61
+        ]
       },
       "50x10": {
         "held_out_nme": [
-          0.0546,
-          0.0507
-        ],
-        "held_out_mean_px": [
-          8.31,
-          7.37
+          0.0498,
+          0.0519
         ],
         "template_nme": [
-          0.0814,
-          0.089
+          0.0831,
+          0.0851
         ],
-        "shape_coefficient_norm": 95.74,
-        "warning": "implausible shape; likely absorbing focal and mapping error"
-      },
-      "train_yaw_span_deg": 47.1
-    },
-    "calibration_tests_passed_without_private_bundle": "30 passed, 3 skipped"
-  },
-  "published_baseline": "bd0d0e66c06360c57a51762c95f0cb5bb554ff9a",
-  "deferred_release_blockers": [
-    {
-      "blocker": "Trusted release signing identity and deployment allowlist not provisioned.",
-      "owner_stage": "36",
-      "decision": "Owner chose on 2026-12-16 to defer the release signer to Stage 36 and close Stage 10; local development continues with the local development-signed manifest, which is not a release credential. Nothing ships until a release signer exists."
+        "error_to_predicted_ratio": [
+          1.13,
+          0.73
+        ],
+        "coverage_95": [
+          0.88,
+          0.92
+        ],
+        "warning": "shape norm 87, implausible"
+      }
     }
-  ]
+  }
 }
