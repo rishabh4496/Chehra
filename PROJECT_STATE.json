@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "stage": "02",
-  "status": "COMPLETE",
-  "review": "APPROVED",
-  "commit": "db3ec1e1ceb57067518566b7da2e6d1b23675476",
+  "stage": "03",
+  "status": "AWAITING_REVIEW",
+  "review": "PENDING",
+  "commit": null,
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
@@ -15,41 +15,35 @@
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
-  "next_stage": "03",
-  "advance_allowed": true,
-  "review_record": "docs/stages/02/review.md",
+  "next_stage": "04",
+  "advance_allowed": false,
+  "review_record": null,
   "previous_stage": {
-    "stage": "01",
-    "commit": "02357307ea0f2d91b1816823b7642dc460192e22",
+    "stage": "02",
+    "commit": "db3ec1e1ceb57067518566b7da2e6d1b23675476",
+    "closure_commit": "8965765ada4ca835155e9f8a0c6af59a192b6826",
     "review": "APPROVED",
-    "review_record": "docs/stages/01/review.md",
-    "closure": "Codex fallback approval (owner-authorized) plus owner instruction to start Stage 02 on 2026-12-15"
+    "review_record": "docs/stages/02/review.md"
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Claude Opus 5.5 Stage 02 session",
-    "path": "G:\\pinokio\\api\\Chehra",
-    "branch": "main"
+    "owner": "Sol 6.2 High",
+    "path": "G:\\workspace\\Chehra-stage03",
+    "branch": "stage/03-supply-chain"
   },
-  "evidence": "docs/stages/02/evidence.md",
+  "evidence": "docs/stages/03/evidence.md",
   "validation": {
     "commands": [
-      "python -m unittest discover -s tests/charter -v",
-      "python -m unittest discover -s tests/registry -v"
+      "python -m unittest discover -s tests/registry -v",
+      "python -m unittest discover -s tests/charter -v"
     ],
+    "registry_tests_passed": 27,
     "charter_tests_passed": 9,
-    "registry_tests_passed": 13,
     "exit_code": 0
   },
-  "registry": {
-    "path": "registry/models.json",
-    "approved": 2,
-    "quarantined": 4,
-    "rejected": 9
-  },
   "reviewer": {
-    "preferred": "Luna 6 XHigh",
-    "actual": "Independent Codex agent, inherited model and effort",
-    "verdict": "APPROVE"
+    "preferred": "Opus High",
+    "actual": null,
+    "verdict": null
   }
 }

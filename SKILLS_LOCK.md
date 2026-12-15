@@ -17,3 +17,5 @@ Ponytail's cached Codex manifest declares hooks in `hooks/claude-codex-hooks.jso
 Bootstrap preflight rechecked the Codex listing and isolated startup hook. Ponytail 5.4.0 was installed and enabled. The hook exited 0, wrote the temporary activation flag and emitted validation guidance. Live CLI lifecycle activation remains unverified.
 
 Stage 01 reran the listing and isolated startup check. Ponytail 5.4.0 and Matt Pocock skills 1.3.2 remained installed and enabled. The temporary activation flag and validation guidance were both verified. See [Stage 01 evidence](docs/stages/01/evidence.md).
+
+Stage 03 loaded the Ponytail audit instructions explicitly. The local plugin listing reported Ponytail 5.4.0 installed and enabled. Automatic lifecycle activation was not measured. Syft and OSV-Scanner remained absent, and the official release API probe failed DNS resolution. The Stage 03 evidence records the scoped manual audit. Windows system OpenSSH 9.5p2 provided signature verification and was exercised with disposable Ed25519 keys.

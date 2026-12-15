@@ -1,9 +1,8 @@
-# Stage 02 handoff
+# Stage 03 handoff
 
-**COMPLETE. Review APPROVED.**
+**AWAITING_REVIEW.** Preferred reviewer Opus High. Apply the owner's independent Codex fallback policy if unavailable and record the reason and actual reviewer.
 
-- Owner and worktree — Stage 02 implementation session, `G:\pinokio\api\Chehra`, `main`.
-- Commit — `db3ec1e1ceb57067518566b7da2e6d1b23675476` contains the corrected registry and independent approval.
-- Correction — SAM 2.1 is quarantined for unresolved SA-1B training-data rights. Two MediaPipe tasks remain approved. Four entries are quarantined and nine rejected.
-- Evidence — [Review](docs/stages/02/review.md), [audit](docs/stages/02/audit.md) and [test results](docs/stages/02/evidence.md). Nine charter and thirteen registry tests passed.
-- Next action — Stage 03 is eligible. Read the compact state and verify the worktree before starting.
+- Owner Sol 6.2 High. Branch `stage/03-supply-chain`. Worktree `G:\workspace\Chehra-stage03`. Approved baseline `8965765ada4ca835155e9f8a0c6af59a192b6826`.
+- Read [STAGE_CURRENT.md](STAGE_CURRENT.md), [evidence.md](docs/stages/03/evidence.md) and [audit.md](docs/stages/03/audit.md). Re-run both suites and inspect signature trust, local import, HTTP range, archive and raw tensor boundaries.
+- Production installation requires an owner-provisioned release signature and trusted signers file. Test keys were temporary. No production signing identity or signature was issued.
+- Syft and OSV-Scanner were unavailable. Review the manual inventory and scan limitation. Stage 04 requires independent approval first.
