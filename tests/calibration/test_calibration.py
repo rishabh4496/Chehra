@@ -21,12 +21,12 @@ import model_security as sec
 
 
 def _make_synthetic_head_asset() -> cal.ParametricHeadAsset:
-    """Right-handed parametric head mesh (meters, +Y up, +Z toward viewer) with front/side landmarks."""
+    """Right-handed parametric head mesh (meters, +Y up, +Z toward viewer) with landmarks on the front, like a face."""
     verts = []
     faces = []
     # Latitude/longitude rings on an ellipsoid: radius_x=0.085m, radius_y=0.11m, radius_z=0.095m
-    lats = [-65, -35, 0, 35, 65]
-    lons = [0, 45, 90, 135, 180, -135, -90, -45]  # 0 deg = +Z front; 180 deg = -Z back of head
+    lats = [-65, -40, -20, 0, 20, 40, 65]
+    lons = [22.5 * i for i in range(16)]  # col 0 = +Z front, col 4 = +X, col 8 = back of head, col 12 = -X
     for lat in lats:
         phi = math.radians(lat)
         for lon in lons:
@@ -52,11 +52,11 @@ def _make_synthetic_head_asset() -> cal.ParametricHeadAsset:
             faces.append([a, b, e])
             faces.append([a, e, d])
 
-    # Landmark indices on front & three-quarter vertices (rows 1..3, lons -90, -45, 0, 45, 90 -> cols 6,7,0,1,2)
-    front_cols = [6, 7, 0, 1, 2]
-    lm_idx = [r * n_lon + c for r in (1, 2, 3) for c in front_cols]
-    # Contour indices around outer ring (row 2, lons -90, 90 and top/bottom)
-    contour_idx = [2 * n_lon + 2, 2 * n_lon + 6, n_verts - 2, n_verts - 1, 1 * n_lon + 2, 3 * n_lon + 6]
+    # Landmarks on rows 1..5 (lat -40..40) at lons -45, -22.5, 0, 22.5, 45: within the front, as face landmarks are
+    front_cols = [14, 15, 0, 1, 2]
+    lm_idx = [r * n_lon + c for r in (1, 2, 3, 4, 5) for c in front_cols]
+    # Contour indices around the side (row 3 lons +-90, row 2 and row 4) and the poles
+    contour_idx = [3 * n_lon + 4, 3 * n_lon + 12, n_verts - 2, n_verts - 1, 2 * n_lon + 4, 4 * n_lon + 12]
 
     rng = np.random.default_rng(10)
     k_shape, k_expr = 4, 3
@@ -67,7 +67,7 @@ def _make_synthetic_head_asset() -> cal.ParametricHeadAsset:
         for c in front_cols:
             exprdirs[1 * n_lon + c, m % 3, m] = 0.006
 
-    # Pick IOD pair on row 3 (upper face) left (-45, col 7) and right (+45, col 1) -> indices 11 and 13 in lm_idx
+    # IOD pair: row 4 (lat 20) at lon -45 and +45 -> positions 15 and 19 in lm_idx
     return cal.ParametricHeadAsset(
         name="synthetic-calibration-rig",
         v_template=v_template,
@@ -76,7 +76,7 @@ def _make_synthetic_head_asset() -> cal.ParametricHeadAsset:
         faces=np.asarray(faces, dtype=np.int32),
         landmark_indices=np.asarray(lm_idx, dtype=np.int32),
         contour_indices=np.asarray(contour_idx, dtype=np.int32),
-        iod_pair=(11, 13),
+        iod_pair=(15, 19),
     )
 
 
@@ -222,9 +222,9 @@ class SyntheticBundleAdjustmentTests(unittest.TestCase):
             self.assertTrue(np.all(z > 0.2))
             noisy_lm = lm_uv + rng.normal(0.0, 0.25, size=lm_uv.shape)
             if idx == 1:
-                # Inject 2 gross outliers (>35 px) to verify Huber + outer outlier rejection
-                noisy_lm[0] += np.array([38.0, -25.0])
-                noisy_lm[4] += np.array([-30.0, 32.0])
+                # Inject 2 gross outliers (>35 px) on visible central landmarks to verify Huber + outer outlier rejection
+                noisy_lm[7] += np.array([38.0, -25.0])
+                noisy_lm[12] += np.array([-30.0, 32.0])
             sil_uv, _, sil_valid = cal.project_points(verts[asset.contour_indices], intr_gt, ext)
             self.assertTrue(np.all(sil_valid))
             observations.append(
@@ -265,8 +265,8 @@ class SyntheticBundleAdjustmentTests(unittest.TestCase):
 
         # Confidence atlas: observed front vertices > 0.5, unobserved back-of-head (lon=180 -> col 4) == 0.0
         self.assertTrue(np.isfinite(result.confidence_atlas).all())
-        front_vertex = 2 * 8 + 0  # lat=0, lon=0
-        back_vertex = 2 * 8 + 4   # lat=0, lon=180
+        front_vertex = 3 * 16 + 0  # lat=0, lon=0
+        back_vertex = 3 * 16 + 8   # lat=0, lon=180
         self.assertGreater(result.confidence_atlas[front_vertex], 0.5)
         self.assertEqual(result.confidence_atlas[back_vertex], 0.0)
         self.assertEqual(result.observed_vertex_counts[back_vertex], 0)

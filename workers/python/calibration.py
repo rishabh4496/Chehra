@@ -22,6 +22,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 MIN_DEPTH_M = 1e-4
 FOCAL_LOG_BOUND = 1.0  # focal scale is searched within exp(+-1) of the initial value
+MIN_VISIBLE_COS = 0.15  # surfaces nearer than about 81 degrees to edge-on count as hidden
+# Dense105 positions 0..67 follow iBUG 68; 68..104 are the head's extra points.
+IBUG_REGIONS = (("jaw", 0, 17), ("brows", 17, 27), ("nose", 27, 36), ("eyes", 36, 48), ("mouth", 48, 68), ("extra", 68, 105))
 
 
 class CalibrationError(ValueError):
@@ -356,6 +359,14 @@ class BundleAdjustmentResult:
     observed_vertex_counts: np.ndarray
     iterations: int
     termination: str
+    hidden_landmarks: int                    # usable landmarks on surfaces facing away from their camera
+    landmark_inlier_views: np.ndarray        # (L,) number of views in which each landmark was a fitted inlier
+    residual_sigma_px: float | None          # per-axis landmark noise estimated from the fit; None if not estimable
+    # Laplace covariance in fit-parameter order: [log focal scale if optimized, shape if fitted, then per view
+    # (rotation tangent of R = exp([w]_x) @ R_fit, translation, expression)]; None if not estimable.
+    parameter_covariance: np.ndarray | None
+    shape_covariance: np.ndarray | None      # (K, K) Laplace posterior over shape; None if shape frozen
+    vertex_std_m: np.ndarray | None          # (N,) RMS 3D position std from shape uncertainty; None if shape frozen
 
 
 def _soft_silhouette_residuals(
@@ -433,7 +444,7 @@ def compute_confidence_atlas(
         # Camera looks along +Z_cam, so visible surfaces have view_dir = -cam/||cam|| with dot(n, view_dir) > 0.
         view_dir = -cam / np.maximum(np.linalg.norm(cam, axis=1, keepdims=True), 1e-12)
         cos_theta = np.sum(normals_cam * view_dir, axis=1)
-        vis = in_bounds & (z > MIN_DEPTH_M) & (cos_theta > 0.15)
+        vis = in_bounds & (z > MIN_DEPTH_M) & (cos_theta > MIN_VISIBLE_COS)
         quality = math.exp(-min(nme, 0.5) * 8.0)
         counts[vis] += 1
         conf[vis] += np.clip(cos_theta[vis], 0.0, 1.0) * quality
@@ -512,7 +523,9 @@ def fit_multiview(
         params[base + 3:base + 6] = ext.tvec
         params[base + 6:base + view_stride] = exp
 
-    inlier_masks = [obs.landmark_weights > 0 for obs in observations]
+    usable_masks = [obs.landmark_weights > 0 for obs in observations]
+    # shortcut: template normals ignore shape and expression; recompute per fit if deformations grow large.
+    lm_normals = compute_vertex_normals(asset.v_template, asset.faces)[asset.landmark_indices]
     # Finite differences need only landmark and contour vertices. Keep full-mesh
     # deformation for the final surface confidence calculation.
     indices, inverse = np.unique(
@@ -551,6 +564,16 @@ def fit_multiview(
             tvec_list.append(vec[base + 3:base + 6])
             exp_list.append(vec[base + 6:base + view_stride])
         return intr, sh, rot_list, tvec_list, exp_list
+
+    def _visible_masks(vec: np.ndarray, rots: Sequence[np.ndarray]) -> list[np.ndarray]:
+        """Landmarks whose surface faces their camera; hidden ones are detector guesses, not observations."""
+        _, sh, rot_list, tvec_list, exp_list = unpack(vec, rots)
+        out = []
+        for rot, tvec, exp in zip(rot_list, tvec_list, exp_list, strict=True):
+            lm_cam = fitting_vertices(sh, exp)[lm_indices] @ rot.T + tvec
+            view_dir = -lm_cam / np.maximum(np.linalg.norm(lm_cam, axis=1, keepdims=True), 1e-12)
+            out.append(np.sum((lm_normals @ rot.T) * view_dir, axis=1) > MIN_VISIBLE_COS)
+        return out
 
     def _compute_huber_weights(
         vec: np.ndarray,
@@ -622,6 +645,15 @@ def fit_multiview(
             parts.append(np.array([0.5 * vec[0]]))
         return ensure_finite(np.concatenate(parts), "residual_vector")
 
+    def _jacobian(vec, rots, lm_w, sil_w, r0) -> np.ndarray:
+        jac = np.zeros((r0.shape[0], vec.shape[0]), dtype=np.float64)
+        for j in range(vec.shape[0]):
+            step = 1e-5 * max(1.0, abs(float(vec[j])))
+            cand = vec.copy()
+            cand[j] += step
+            jac[:, j] = (residual_vector(cand, rots, lm_w, sil_w) - r0) / step
+        return jac
+
     def _run_lm(
         vec_init: np.ndarray,
         rots_init: Sequence[np.ndarray],
@@ -631,7 +663,6 @@ def fit_multiview(
         vec = vec_init.copy()
         rots = [r.copy() for r in rots_init]
         damping = 1e-2
-        eps = 1e-5
         iters_done = 0
         for it in range(step_limit):
             iters_done = it + 1
@@ -639,13 +670,7 @@ def fit_multiview(
             r0 = residual_vector(vec, rots, lm_w, sil_w)
             cost0 = 0.5 * float(np.dot(r0, r0))
 
-            jac = np.zeros((r0.shape[0], vec.shape[0]), dtype=np.float64)
-            for j in range(vec.shape[0]):
-                step = eps * max(1.0, abs(float(vec[j])))
-                cand = vec.copy()
-                cand[j] += step
-                jac[:, j] = (residual_vector(cand, rots, lm_w, sil_w) - r0) / step
-
+            jac = _jacobian(vec, rots, lm_w, sil_w, r0)
             jtj = jac.T @ jac
             jtr = jac.T @ r0
             diag = np.maximum(np.diag(jtj), 1e-6)
@@ -685,6 +710,7 @@ def fit_multiview(
 
     def _update_inlier_masks(vec: np.ndarray, rots: Sequence[np.ndarray]) -> None:
         intr, sh, rot_list, tvec_list, exp_list = unpack(vec, rots)
+        visible_masks[:] = [u & v for u, v in zip(usable_masks, _visible_masks(vec, rots), strict=True)]
         for idx, (obs, rot, tvec, exp) in enumerate(zip(observations, rot_list, tvec_list, exp_list, strict=True)):
             verts = fitting_vertices(sh, exp)
             lm_cam = verts[lm_indices] @ rot.T + tvec
@@ -694,12 +720,17 @@ def fit_multiview(
                 intr.fy * (lm_cam[:, 1] / z) + intr.cy,
             ])
             err = np.linalg.norm(lm_proj - obs.landmarks_px, axis=1)
-            candidate_inliers = (obs.landmark_weights > 0) & (err <= outlier_threshold_px)
+            candidate_inliers = visible_masks[idx] & (err <= outlier_threshold_px)
             if np.sum(candidate_inliers) < 6:
                 raise CalibrationError("Too few landmarks within the outlier threshold")
             inlier_masks[idx] = candidate_inliers
 
-    # Phase 1: IRLS Huber-robust fit on all valid landmarks so gross outliers cannot hijack alignment.
+    visible_masks = [u & v for u, v in zip(usable_masks, _visible_masks(params, base_rots), strict=True)]
+    if any(np.count_nonzero(m) < 6 for m in visible_masks):
+        raise CalibrationError("Each view needs at least six usable landmarks on surfaces facing its camera")
+    inlier_masks = [m.copy() for m in visible_masks]
+
+    # Phase 1: IRLS Huber-robust fit on all visible landmarks so gross outliers cannot hijack alignment.
     phase1_iters = max(1, (max_iters * 2) // 3)
     params, base_rots, it1, _ = _run_lm(params, base_rots, inlier_masks, phase1_iters)
     _update_inlier_masks(params, base_rots)
@@ -708,9 +739,9 @@ def fit_multiview(
     phase2_iters = max_iters - it1
     params, base_rots, it2, termination = _run_lm(params, base_rots, inlier_masks, phase2_iters)
     _update_inlier_masks(params, base_rots)
-    if any(2 * np.count_nonzero(mask) <= np.count_nonzero(obs.landmark_weights > 0)
-           for mask, obs in zip(inlier_masks, observations, strict=True)):
-        raise CalibrationError("A majority of usable landmarks must be inliers in every view")
+    if any(2 * np.count_nonzero(mask) <= np.count_nonzero(vis)
+           for mask, vis in zip(inlier_masks, visible_masks, strict=True)):
+        raise CalibrationError("A majority of visible usable landmarks must be inliers in every view")
     iters_done = it1 + it2
 
     if optimize_intrinsics and abs(float(params[0])) > FOCAL_LOG_BOUND - 0.02:
@@ -721,9 +752,38 @@ def fit_multiview(
         evaluate_reprojection(asset, intr, ext, sh, exp, obs, outlier_mask=~mask)
         for ext, exp, obs, mask in zip(canon_exts, exps, observations, inlier_masks, strict=True)
     ]
-    rejected_outliers = int(
-        sum(int(np.sum((obs.landmark_weights > 0) & (~mask))) for obs, mask in zip(observations, inlier_masks, strict=True))
-    )
+    rejected_outliers = int(sum(int(np.sum(vis & ~mask)) for vis, mask in zip(visible_masks, inlier_masks, strict=True)))
+    hidden = int(sum(int(np.sum(u & ~vis)) for u, vis in zip(usable_masks, visible_masks, strict=True)))
+
+    # Laplace approximation: cov = sigma^2 (J^T J)^-1 at the optimum, with IRLS weights held fixed. The
+    # regularizers act as a Gaussian prior of variance sigma^2 / reg, so unobserved directions stay uncertain.
+    sigma = param_cov = shape_cov = vertex_std = None
+    lm_w, sil_w = _compute_huber_weights(params, base_rots, inlier_masks)
+    r_final = residual_vector(params, base_rots, lm_w, sil_w)
+    prior_ss = expr_reg * sum(float(e @ e) for e in exps) + (0.0 if freeze_shape else shape_reg * float(sh @ sh))
+    if optimize_intrinsics:
+        prior_ss += 0.25 * float(params[0]) ** 2
+    rows = 2 * sum(int(np.count_nonzero(m)) for m in inlier_masks)
+    rows += sum(2 * len(contour_indices) for w in sil_w if w is not None)
+    dof = rows - params.size
+    try:
+        if dof < 1:
+            raise CalibrationError("Too few inlier observations to estimate uncertainty")
+        sigma = math.sqrt(max(float(r_final @ r_final) - prior_ss, 0.0) / dof)
+        jac = _jacobian(params, base_rots, lm_w, sil_w, r_final)
+        try:
+            param_cov = ensure_finite(sigma ** 2 * np.linalg.inv(jac.T @ jac), "parameter covariance")
+        except np.linalg.LinAlgError as exc:
+            raise CalibrationError("Uncertainty is undefined: the normal equations are singular") from exc
+        param_cov = 0.5 * (param_cov + param_cov.T)
+    except CalibrationError:
+        if not freeze_shape:
+            raise  # a shared identity without uncertainty must not be returned
+        sigma = param_cov = None  # a frozen-shape pose refit can still be used without it
+    if not freeze_shape:
+        shape_cov = param_cov[f_offset:f_offset + s_dim, f_offset:f_offset + s_dim]
+        vertex_var = np.einsum("nik,kl,nil->n", asset.shapedirs, shape_cov, asset.shapedirs)
+        vertex_std = np.sqrt(np.maximum(vertex_var, 0.0))
     mean_nme = float(np.mean([m["nme_iod"] for m in view_metrics]))
     mean_px = float(np.mean([m["mean_px_error"] for m in view_metrics]))
     median_px = float(np.median([m["median_px_error"] for m in view_metrics]))
@@ -745,4 +805,45 @@ def fit_multiview(
         observed_vertex_counts=obs_counts,
         iterations=iters_done,
         termination=termination,
+        hidden_landmarks=hidden,
+        landmark_inlier_views=np.sum(inlier_masks, axis=0).astype(np.int32),
+        residual_sigma_px=sigma,
+        parameter_covariance=param_cov,
+        shape_covariance=shape_cov,
+        vertex_std_m=vertex_std,
     )
+
+
+def region_uncertainty(
+    asset: ParametricHeadAsset,
+    vertex_std_m: np.ndarray,
+    landmark_inlier_views: np.ndarray,
+    radius_m: float = 0.03,
+) -> dict[str, dict[str, float]]:
+    """Summarize vertex std (mm) by the region of the nearest fitted landmark on the template.
+
+    Vertices farther than radius_m from every fitted landmark are 'unconstrained': only the prior holds them.
+    """
+    std = ensure_finite(vertex_std_m, "vertex_std_m").reshape(-1)
+    counts = np.asarray(landmark_inlier_views).reshape(-1)
+    n_lm = len(asset.landmark_indices)
+    if std.shape[0] != asset.v_template.shape[0] or counts.shape[0] != n_lm:
+        raise CalibrationError("vertex_std_m and landmark_inlier_views must match the asset")
+    names = np.array(["landmarks"] * n_lm, dtype=object)
+    if n_lm == 105:
+        for name, start, stop in IBUG_REGIONS:
+            names[start:stop] = name
+    fitted = np.flatnonzero(counts > 0)
+    if fitted.size == 0:
+        raise CalibrationError("No landmark was fitted in any view")
+    dist = np.linalg.norm(asset.v_template[:, None, :] - asset.v_template[asset.landmark_indices[fitted]][None], axis=2)
+    nearest = np.argmin(dist, axis=1)
+    labels = np.where(dist[np.arange(len(std)), nearest] <= radius_m, names[fitted][nearest], "unconstrained")
+    return {
+        str(name): {
+            "vertices": int(np.count_nonzero(labels == name)),
+            "mean_std_mm": round(1000.0 * float(np.mean(std[labels == name])), 3),
+            "p95_std_mm": round(1000.0 * float(np.percentile(std[labels == name], 95)), 3),
+        }
+        for name in sorted(set(labels.tolist()))
+    }

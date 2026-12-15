@@ -1,4 +1,4 @@
-"""Local-only Stage 10 evaluation. Requires explicit consent, signed pins and local assets."""
+"""Local-only Stage 10-11 evaluation. Requires explicit consent, signed pins and local assets."""
 import argparse
 import hashlib
 import json
@@ -136,11 +136,15 @@ def run(config, head, task, signature, signers):
                                 [initial_camera(asset, s, intr) for s in train],
                                 optimize_intrinsics=False, max_iters=35)
         results = [dict({"sample_index": s[0], "yaw_deg": s[1], "pitch_deg": s[2]},
-                        **compare_to_template(asset, intr, s, fit.shape)) for s in held]
+                        **compare_to_template(asset, intr, s, fit.shape, fit)) for s in held]
         runs.append({"components": {"shape": n_shape, "expression": n_expr},
                      "shape_coefficient_norm": float(np.linalg.norm(fit.shape)),
                      "train_inlier_residual_nme_2d_iod": fit.nme_iod, "train_rejected": fit.rejected_outliers,
-                     "train_termination": fit.termination, "held_out": results,
+                     "train_termination": fit.termination, "train_hidden_landmarks": fit.hidden_landmarks,
+                     "train_residual_sigma_px": fit.residual_sigma_px,
+                     "shape_std_mean": float(np.sqrt(np.diag(fit.shape_covariance)).mean()),
+                     "region_uncertainty": cal.region_uncertainty(asset, fit.vertex_std_m, fit.landmark_inlier_views),
+                     "held_out": results,
                      "mean_held_out_nme": float(np.mean([r["held_out_nme"] for r in results])),
                      "mean_template_baseline_nme": float(np.mean([r["template_baseline_nme"] for r in results]))})
     return {"decoded_frames": len(frames), "distinct_single_face_samples": len(samples),
@@ -183,22 +187,70 @@ def pose_invariant_iod_px(asset, intr, ext, shape, expr):
     return intr.fx * float(np.linalg.norm(verts[a] - verts[b])) / depth
 
 
-def compare_to_template(asset, intr, sample, shape):
-    """Score a fitted shape and the zero-shape template on the same held-out landmarks with one normalizer."""
+def compare_to_template(asset, intr, sample, shape, fit=None):
+    """Score a fitted shape and the zero-shape template on the same held-out landmarks with one normalizer.
+
+    With the training fit, also check its uncertainty: observed squared error against predicted variance."""
     fitted = held_out_error(asset, intr, sample, shape)
     baseline = held_out_error(asset, intr, sample, np.zeros_like(shape))
     norm = baseline["scale_px"]  # shared, so NME ranks shapes exactly as pixel error does
     return {"held_out_nme": fitted["mean_px"] / norm, "held_out_mean_px": fitted["mean_px"],
             "template_baseline_nme": baseline["mean_px"] / norm, "template_baseline_mean_px": baseline["mean_px"],
             "normalizer_px": norm, "scored_landmarks": fitted["scored"],
-            "terminations": fitted["terminations"], "template_terminations": baseline["terminations"]}
+            "terminations": fitted["terminations"], "template_terminations": baseline["terminations"],
+            **({} if fit is None else {"uncertainty_calibration": calibration(asset, intr, shape, fit, fitted["folds"])})}
+
+
+def predicted_error_var_px2(asset, intr, fit, shape, lm_ids, ho_fit):
+    """Expected squared 2D error at landmarks scored in a held-out view.
+
+    Sums the training fit's landmark noise on two axes, its shape uncertainty, and the uncertainty of the held-out
+    pose and expression refit (rescaled to the training noise), each projected to pixels."""
+    ext, expr = ho_fit.extrinsics[0], ho_fit.expressions[0]
+    vid = asset.landmark_indices[lm_ids]
+
+    def project(dw=np.zeros(3), dt=np.zeros(3), de=None, sh=shape):
+        rot = cal.rodrigues_to_matrix(dw) @ ext.rotation_matrix()  # the fit's rotation tangent convention
+        pts = cal.deform_vertices(asset, sh, expr if de is None else expr + de)[vid] @ rot.T + ext.tvec + dt
+        return np.column_stack([intr.fx * pts[:, 0] / pts[:, 2], intr.fy * pts[:, 1] / pts[:, 2]])
+
+    def jacobian(params, perturb, step=1e-6):
+        base = project()
+        cols = []
+        for j in range(params):
+            d = np.zeros(params)
+            d[j] = step
+            cols.append((perturb(d) - base) / step)
+        return np.stack(cols, axis=2)  # (n, 2, params)
+
+    k_expr = asset.exprdirs.shape[2]
+    a_shape = jacobian(len(shape), lambda d: project(sh=shape + d))
+    a_view = jacobian(6 + k_expr, lambda d: project(d[:3], d[3:6], d[6:]))
+    view_cov = ho_fit.parameter_covariance * (fit.residual_sigma_px / ho_fit.residual_sigma_px) ** 2
+    return (2.0 * fit.residual_sigma_px ** 2 + np.einsum("nik,kl,nil->n", a_shape, fit.shape_covariance, a_shape)
+            + np.einsum("nik,kl,nil->n", a_view, view_cov, a_view))
+
+
+def calibration(asset, intr, shape, fit, folds):
+    """Ratio near 1 and 95% coverage near 0.95 mean calibrated; a larger ratio means the fit is overconfident."""
+    err2, pred = [], []
+    for fold, ho_fit, err in folds:
+        if ho_fit.parameter_covariance is None:
+            raise ValueError("held-out refit has too few landmarks to estimate its uncertainty")
+        err2.append(err**2)
+        pred.append(predicted_error_var_px2(asset, intr, fit, shape, fold, ho_fit))
+    err2, pred = np.concatenate(err2), np.concatenate(pred)
+    # Isotropic 2D Gaussian with total variance v: P(|e| <= r) = 1 - exp(-r^2 / v), so r95^2 = v ln 20.
+    return {"error_to_predicted_ratio": float(err2.mean() / pred.mean()),
+            "coverage_95": float(np.mean(err2 <= pred * math.log(20.0))),
+            "predicted_rms_px": float(math.sqrt(pred.mean()))}
 
 
 def held_out_error(asset, intr, sample, shape):
     """Two-fold landmark split: fit pose and expression on one half, score the unseen half."""
     obs = sample[4]
     usable = np.flatnonzero(obs.landmark_weights > 0)
-    errors, scale, terminations = [], [], []
+    errors, scale, terminations, folds = [], [], [], []
     for fold in (usable[0::2], usable[1::2]):
         keep = np.setdiff1d(usable, fold)
         fit_w = np.zeros_like(obs.landmark_weights)
@@ -211,11 +263,12 @@ def held_out_error(asset, intr, sample, shape):
         if not valid.all():
             raise ValueError("held-out landmarks project behind the camera")
         errors.append(np.linalg.norm(proj - obs.landmarks_px[fold], axis=1))
+        folds.append((fold, result, errors[-1]))
         scale.append(pose_invariant_iod_px(asset, intr, result.extrinsics[0], shape, result.expressions[0]))
         terminations.append(result.termination)
     err = np.concatenate(errors)
     return {"mean_px": float(err.mean()), "scale_px": float(np.mean(scale)), "scored": int(err.size),
-            "terminations": terminations}
+            "terminations": terminations, "folds": folds}
 
 
 def main():
