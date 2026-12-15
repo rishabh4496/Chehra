@@ -4,4 +4,4 @@ Status **AWAITING_REVIEW** (re-review). The first review returned CHANGES REQUIR
 
 The workspace contains the Rust supervisor, Python worker, shared IPC schema, desktop scaffold and Windows CI workflow. IPC tests exercise authentication, negotiation, bounded frames and redacted logs across both processes.
 
-The desktop dependency lockfiles could not be generated in this environment. The fresh desktop build and CI acceptance gate remain unverified. See [evidence](docs/stages/04/evidence.md) and [dependency audit](docs/stages/04/dependencies.md).
+Desktop lockfiles are committed and the dependency scan reports 0 findings. A clean clone and the Windows CI run both passed; the desktop app was built but not launched. See [fix.md](docs/stages/04/fix.md), [evidence](docs/stages/04/evidence.md) (pre-fix) and [dependency audit](docs/stages/04/dependencies.md) (pre-fix; superseded by fix.md).
