@@ -3,7 +3,7 @@
 A project is a directory `<name>.chehra`:
   project.db   last saved state (SQLite)
   work.db      working state while open; every committed transaction is durable (WAL, synchronous=FULL)
-  project.lock {"pid", "token"} held while a worker has the project open
+  project.guard OS-owned lock held while a worker has the project open
   assets/<xx>/<sha256>   immutable content-addressed media copies
   thumbs/<sha256>.png    generated thumbnails
 
@@ -32,6 +32,7 @@ PROJECT_SUFFIX = ".chehra"
 MAX_MEDIA_BYTES = 4 * 2**30
 MAX_THUMB_SOURCE_PIXELS = 4_000_000  # shortcut: pure-Python PNG decode, raise with a vetted image library (Stage 08)
 THUMB_EDGE = 96  # keeps the base64 thumbnail reply inside the 64 KiB IPC frame
+MEDIA_PAGE_SIZE = 20
 MAX_RECENT = 10
 MAX_PREFS_BYTES = 65_536
 MEDIA_EXTENSIONS = {".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image",
@@ -224,32 +225,45 @@ def pid_alive(pid: int) -> bool:
 def read_lock(root: Path) -> dict | None:
     try:
         data = json.loads((root / "project.lock").read_text("utf-8"))
-        return data if type(data.get("pid")) is int else {"pid": -1}
+        return data if isinstance(data, dict) and type(data.get("pid")) is int else {"pid": -1}
     except FileNotFoundError:
         return None
     except (ValueError, OSError):
         return {"pid": -1}
 
 
-def lock_is_live(root: Path) -> bool:
+def legacy_lock_is_live(root: Path) -> bool:
+    _require_plain(root, "project.lock")
     lock = read_lock(root)
-    return lock is not None and lock["pid"] > 0 and pid_alive(lock["pid"])
+    return lock is not None and (lock["pid"] <= 0 or pid_alive(lock["pid"]))
 
 
-def take_lock(root: Path) -> str:
-    token = uuid.uuid4().hex
-    for _ in range(2):
-        try:
-            fd = os.open(root / "project.lock", os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            if lock_is_live(root):
-                raise ProjectError("locked", "Project is already open in another Chehra process.") from None
-            (root / "project.lock").unlink(missing_ok=True)
-            continue
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps({"pid": os.getpid(), "token": token}))
-        return token
-    raise ProjectError("locked", "Could not take the project lock.")
+def take_lock(root: Path):
+    """Lock a stable file. The OS releases the lock when the worker exits."""
+    _require_plain(root, "project.guard")
+    guard = (root / "project.guard").open("a+b")
+    try:
+        guard.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(guard.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        guard.close()
+        raise ProjectError("locked", "Project is already open or its lock is unavailable.") from exc
+    return guard
+
+
+def lock_is_live(root: Path) -> bool:
+    try:
+        with take_lock(root):
+            return legacy_lock_is_live(root)
+    except ProjectError as exc:
+        if exc.code != "locked":
+            raise
+        return True
 
 
 # ---------------------------------------------------------------- thumbnails
@@ -360,8 +374,8 @@ def _require_plain(root: Path, *names: str) -> None:
 
 
 class Project:
-    def __init__(self, root: Path, con: sqlite3.Connection, token: str, saved_revision: int):
-        self.root, self.con, self.token, self.saved_revision = root, con, token, saved_revision
+    def __init__(self, root: Path, con: sqlite3.Connection, guard, saved_revision: int):
+        self.root, self.con, self.guard, self.saved_revision = root, con, guard, saved_revision
 
     # -- construction
     @classmethod
@@ -402,40 +416,48 @@ class Project:
         saved = root / "project.db"
         if is_link(root) or not saved.is_file() or recovery not in (None, "recover", "discard"):
             raise ProjectError("not_found", "Not a Chehra project folder.")
-        _require_plain(root, "project.db", "work.db", "assets", "thumbs")
-        for name in ("assets", "thumbs"):
-            (root / name).mkdir(exist_ok=True)
+        _require_plain(root, "project.db", "work.db", "assets", "thumbs",
+                       "project.db-wal", "project.db-shm", "project.db-journal",
+                       "work.db-wal", "work.db-shm", "work.db-journal")
         work = root / "work.db"
-        if work.exists() and lock_is_live(root):
-            raise ProjectError("locked", "Project is already open in another Chehra process.")
-        if work.exists() and recovery is None:
-            raise ProjectError("recovery_required", "Unsaved work from an earlier session was found.",
-                               modified=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(work.stat().st_mtime)))
-        token = take_lock(root)
+        guard = take_lock(root)
         con = None
         try:
+            if legacy_lock_is_live(root):
+                raise ProjectError("locked", "Project is already open in an earlier Chehra process.")
+            if work.exists() and recovery is None:
+                raise ProjectError("recovery_required", "Unsaved work from an earlier session was found.",
+                                   modified=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(work.stat().st_mtime)))
             base = connect(saved)
             try:
                 check_database(base)
-                migrate(base, saved)
-                saved_revision = int(meta(base, "revision") or 0)
-                if meta(base, "project_id") is None:
+                project_id = meta(base, "project_id")
+                if not project_id:
                     raise ProjectError("invalid_project", "Project database has no identity.")
                 if work.exists() and recovery == "recover":
-                    con = connect(work, wal=True)
+                    con = connect(work)
                     check_database(con)
+                    if meta(con, "project_id") != project_id:
+                        raise ProjectError("recovery_identity", "The working database belongs to another project.")
+                migrate(base, saved)
+                saved_revision = int(meta(base, "revision") or 0)
+                for name in ("assets", "thumbs"):
+                    (root / name).mkdir(exist_ok=True)
+                if con is not None:
                     migrate(con, work)
+                    con.execute("PRAGMA journal_mode=WAL")
                 else:
                     remove_db(work)
                     copy_db(base, work, wal=True)
                     con = connect(work, wal=True)
+                (root / "project.lock").unlink(missing_ok=True)
             finally:
                 base.close()
-            return cls(root, con, token, saved_revision)
+            return cls(root, con, guard, saved_revision)
         except BaseException:
             if con is not None:
                 con.close()
-            release_lock(root, token)
+            guard.close()
             raise
 
     # -- state
@@ -451,6 +473,30 @@ class Project:
         cols = ("id", "sha256", "name", "kind", "size", "imported_at", "thumb_status")
         return [dict(zip(cols, row)) for row in self.con.execute(
             "SELECT id, sha256, name, kind, size, imported_at, thumb_status FROM media ORDER BY id")]
+
+    def media_page(self, after=0) -> dict:
+        if type(after) is not int or not 0 <= after <= 2**63 - 1:
+            raise ProjectError("invalid_argument", "Invalid media page cursor.")
+        cols = ("id", "sha256", "name", "kind", "size", "imported_at", "thumb_status")
+        rows = self.con.execute(
+            "SELECT id, sha256, substr(name, 1, 128), kind, size, substr(imported_at, 1, 32), "
+            "thumb_status FROM media WHERE id > ? ORDER BY id LIMIT ?",
+            (after, MEDIA_PAGE_SIZE + 1)).fetchall()
+        page = [dict(zip(cols, row)) for row in rows[:MEDIA_PAGE_SIZE]]
+        for item in page:
+            if not HEX64.fullmatch(item["sha256"]):
+                raise ProjectError("invalid_project", "Corrupt media record.")
+        return {"media": page, "next_cursor": page[-1]["id"] if len(rows) > MEDIA_PAGE_SIZE else None}
+
+    def verified_asset(self, sha256: str) -> Path:
+        _require_plain(self.root, "assets")
+        path = plain_file(asset_path(self.root, sha256))
+        if path.stat().st_size > MAX_MEDIA_BYTES:
+            raise ProjectError("media_integrity", "Stored media exceeds the import size limit.")
+        with path.open("rb") as handle:
+            if hashlib.file_digest(handle, "sha256").hexdigest() != sha256:
+                raise ProjectError("media_integrity", "Stored media failed its checksum.")
+        return path
 
     def referenced(self) -> set[str]:
         return {r[0] for r in self.con.execute("SELECT sha256 FROM media")}
@@ -476,6 +522,7 @@ class Project:
             raise ProjectError("unsupported_format", "Unsupported media type.")
         if info.st_size > MAX_MEDIA_BYTES:
             raise ProjectError("too_large", "File exceeds the import size limit.")
+        _require_plain(self.root, "assets", "thumbs")
         incoming = self.root / "assets" / f".incoming-{uuid.uuid4().hex}"
         digest, size = hashlib.sha256(), 0
         try:
@@ -498,7 +545,8 @@ class Project:
             target.parent.mkdir(exist_ok=True)
             if is_link(target.parent):
                 raise ProjectError("unsafe_path", "Project asset folder is a link.")
-            if target.exists():
+            if target.exists() or is_link(target):
+                self.verified_asset(sha)
                 incoming.unlink()
             else:
                 os.replace(incoming, target)
@@ -529,19 +577,31 @@ class Project:
             raise ProjectError("not_found", "No such media.")
         if row[0] != "ready":
             raise ProjectError("no_thumbnail", f"Thumbnail status: {row[0]}.")
-        return "data:image/png;base64," + base64.b64encode(plain_file(thumb_path(self.root, sha256)).read_bytes()).decode()
+        path = plain_file(thumb_path(self.root, sha256))
+        with path.open("rb") as handle:
+            png = handle.read(45_001)
+        if len(png) > 45_000 or not png.startswith(PNG_SIGNATURE):
+            raise ProjectError("no_thumbnail", "Thumbnail is invalid or exceeds the preview limit.")
+        return "data:image/png;base64," + base64.b64encode(png).decode()
 
     def verify(self) -> dict:
         bad = []
-        for sha in sorted(self.referenced()):
+        damaged_count = 0
+        referenced = self.referenced()
+        for sha in sorted(referenced):
             try:
-                with open(plain_file(asset_path(self.root, sha)), "rb") as handle:
-                    ok = hashlib.file_digest(handle, "sha256").hexdigest() == sha
+                self.verified_asset(sha)
+                ok = True
             except (OSError, ProjectError):
                 ok = False
             if not ok:
-                bad.append(sha)
-        return {"checked": len(self.referenced()), "damaged": bad}
+                damaged_count += 1
+                if len(bad) < MEDIA_PAGE_SIZE:
+                    bad.append(sha[:64])
+        result = {"checked": len(referenced), "damaged": bad}
+        if damaged_count > len(bad):
+            result["damaged_count"] = damaged_count
+        return result
 
     # -- save / close
     def save(self) -> dict:
@@ -567,59 +627,66 @@ class Project:
         try:
             (dest / "assets").mkdir()
             (dest / "thumbs").mkdir()
-            for sha in self.referenced():
-                for src, dst in ((asset_path(self.root, sha), asset_path(dest, sha)),
-                                 (thumb_path(self.root, sha), thumb_path(dest, sha))):
-                    if src.exists():
-                        dst.parent.mkdir(exist_ok=True)
-                        try:
-                            os.link(src, dst)
-                        except OSError:
-                            shutil.copy2(src, dst)
-            copy_db(self.con, dest / "project.db", wal=False)
-            fresh = connect(dest / "project.db")
+            for sha, thumb_status in self.con.execute("SELECT sha256, thumb_status FROM media"):
+                src = self.verified_asset(sha)
+                dst = asset_path(dest, sha)
+                dst.parent.mkdir(exist_ok=True)
+                shutil.copyfile(src, dst)
+                with dst.open("rb") as handle:
+                    if hashlib.file_digest(handle, "sha256").hexdigest() != sha:
+                        raise ProjectError("media_integrity", "Media changed while copying.")
+                if thumb_status == "ready":
+                    # Copy the validated, bounded preview into independent storage.
+                    png = base64.b64decode(self.thumbnail(sha).split(",", 1)[1])
+                    thumb_path(dest, sha).write_bytes(png)
+            copy_db(self.con, dest / "project.db.tmp", wal=False)
+            fresh = connect(dest / "project.db.tmp")
             try:
                 with txn(fresh):
                     fresh.execute("UPDATE meta SET value=? WHERE key='project_id'", (uuid.uuid4().hex,))
                     fresh.execute("UPDATE meta SET value=? WHERE key='name'", (clean,))
             finally:
                 fresh.close()
+            with (dest / "project.db.tmp").open("r+b") as handle:
+                os.fsync(handle.fileno())
+            os.replace(dest / "project.db.tmp", dest / "project.db")
+            reopened = Project.open(dest, None)
         except BaseException:
             shutil.rmtree(dest, ignore_errors=True)
             raise
-        finish(self.root, self.token, self.con)
-        reopened = Project.open(dest, None)
-        self.root, self.con, self.token, self.saved_revision = (reopened.root, reopened.con, reopened.token,
+        try:
+            finish(self.root, self.guard, self.con)
+        except BaseException:
+            reopened.close()
+            raise
+        self.root, self.con, self.guard, self.saved_revision = (reopened.root, reopened.con, reopened.guard,
                                                                 reopened.saved_revision)
         return self.status()
 
     def close(self, discard: bool = False) -> None:
         if self.revision() != self.saved_revision and not discard:
             raise ProjectError("unsaved_changes", "Save or discard your changes before closing.")
-        finish(self.root, self.token, self.con)
+        finish(self.root, self.guard, self.con)
 
 
-def finish(root: Path, token: str, con: sqlite3.Connection) -> None:
-    """Close the working copy, drop it, delete media only unsaved work referenced, and release the lock."""
-    con.close()
-    remove_db(root / "work.db")
-    saved = connect(root / "project.db")
+def finish(root: Path, guard, con: sqlite3.Connection) -> None:
+    """Close the working copy and release the OS lock even if cleanup fails."""
     try:
-        keep = {r[0] for r in saved.execute("SELECT sha256 FROM media")}
+        con.close()
+        remove_db(root / "work.db")
+        saved = connect(root / "project.db")
+        try:
+            keep = {r[0] for r in saved.execute("SELECT sha256 FROM media")}
+        finally:
+            saved.close()
+        for folder, suffix in (("assets", ""), ("thumbs", ".png")):
+            _require_plain(root, folder)
+            for entry in (root / folder).rglob("*"):
+                if entry.is_file() and not is_link(entry) and entry.name.removesuffix(suffix) not in keep:
+                    entry.chmod(stat.S_IWRITE | stat.S_IREAD)
+                    entry.unlink()
     finally:
-        saved.close()
-    for folder, suffix in (("assets", ""), ("thumbs", ".png")):
-        for entry in (root / folder).rglob("*"):
-            if entry.is_file() and not is_link(entry) and entry.name.removesuffix(suffix) not in keep:
-                entry.chmod(stat.S_IWRITE | stat.S_IREAD)
-                entry.unlink()
-    release_lock(root, token)
-
-
-def release_lock(root: Path, token: str) -> None:
-    lock = read_lock(root)
-    if lock is not None and lock.get("token") == token:
-        (root / "project.lock").unlink(missing_ok=True)
+        guard.close()
 
 
 # ---------------------------------------------------------------- preferences
@@ -716,7 +783,7 @@ class Service:
     def _opened(self, project: Project) -> dict:
         self.project = project
         self._recent(project.root, meta(project.con, "name") or project.root.stem)
-        return {"project": project.status(), "media": project.list_media()}
+        return {"project": project.status(), **project.media_page()}
 
     # ---- operations
     def op_startup(self) -> dict:
@@ -770,7 +837,7 @@ class Service:
         project = self._need()
         status = project.save_as(parent, name)
         self._recent(project.root, status["name"])
-        return {"project": status, "media": project.list_media()}
+        return {"project": status, **project.media_page()}
 
     def op_project_close(self, discard=False) -> dict:
         self._need().close(discard=bool(discard))
@@ -783,7 +850,10 @@ class Service:
     def op_project_import(self, path) -> dict:
         project = self._need()
         result = project.import_media(path)
-        return {"import": result, "media": project.list_media()}
+        return {"import": result, **project.media_page()}
+
+    def op_project_media(self, after=0) -> dict:
+        return self._need().media_page(after)
 
     def op_project_thumbnail(self, sha256) -> dict:
         return {"data_url": self._need().thumbnail(sha256)}
@@ -802,7 +872,7 @@ class Service:
         if project is None:
             return
         if project.revision() == project.saved_revision:
-            finish(project.root, project.token, project.con)
+            finish(project.root, project.guard, project.con)
         else:  # unsaved work stays in work.db for the recovery prompt
             project.con.close()
-            release_lock(project.root, project.token)
+            project.guard.close()

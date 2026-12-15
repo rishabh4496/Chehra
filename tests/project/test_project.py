@@ -53,6 +53,7 @@ class Base(unittest.TestCase):
         for project in self.opened:
             try:
                 project.con.close()
+                project.guard.close()
             except Exception:
                 pass
         for path in self.tmp.rglob("*"):
@@ -103,6 +104,29 @@ class LifecycleTests(Base):
         self.assertTrue(info["auto_open"].endswith("one.chehra"))
         shutil.rmtree(self.parent / "one.chehra")
         self.assertIsNone(P.Service(home).call("startup", {})["auto_open"])
+
+    def test_save_as_requires_all_referenced_media(self):
+        project = self.new()
+        result = project.import_media(self.image())
+        path = P.asset_path(project.root, result["sha256"])
+        path.chmod(stat.S_IWRITE | stat.S_IREAD)
+        path.unlink()
+        original = project.status()
+        with self.assertRaises(P.ProjectError):
+            project.save_as(self.parent, "copy")
+        self.assertEqual(project.status(), original)
+        self.assertFalse((self.parent / "copy.chehra").exists())
+
+    def test_media_pages_are_complete_and_non_overlapping(self):
+        project = self.new()
+        for index in range(P.MEDIA_PAGE_SIZE + 2):
+            project.import_media(self.image(f"media-{index}.png", pixel=(index, 10, 20)))
+        first = project.media_page()
+        last = project.media_page(first["next_cursor"])
+        ids = [item["id"] for item in first["media"] + last["media"]]
+        self.assertEqual(len(first["media"]), P.MEDIA_PAGE_SIZE)
+        self.assertEqual(ids, list(range(1, P.MEDIA_PAGE_SIZE + 3)))
+        self.assertIsNone(last["next_cursor"])
 
     def test_save_close_reopen_round_trip(self):
         project = self.new()
@@ -242,6 +266,7 @@ os._exit(3)
         project.rename("changed")
         (project.root / "project.db.tmp").write_bytes(b"half written")  # crash left a partial temp copy
         project.con.close()
+        project.guard.close()
         saved = sqlite3.connect(str(project.root / "project.db"))
         self.assertEqual(saved.execute("SELECT value FROM meta WHERE key='name'").fetchone()[0], "alpha")
         saved.close()
@@ -319,7 +344,10 @@ class IsolationAndPathTests(Base):
         if sys.platform != "win32":
             os.symlink(target, link, target_is_directory=True)
             return
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+        result = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
+        if result.returncode and os.environ.get("CHEHRA_TEST_ALLOW_MISSING_JUNCTION") == "1":
+            self.skipTest("Host denied creation of a Windows junction fixture")
+        result.check_returncode()
 
     def test_junctioned_project_root_and_asset_folder_are_refused(self):
         project = self.new("real")

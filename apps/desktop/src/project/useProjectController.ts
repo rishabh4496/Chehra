@@ -4,6 +4,7 @@ import {
   projectCall,
   ProjectCallError,
   type MediaItem,
+  type MediaPage,
   type OpenResult,
   type Preferences,
   type ProjectStatus,
@@ -19,6 +20,8 @@ export interface ProjectController {
   notice: string | null;
   project: ProjectStatus | null;
   media: MediaItem[];
+  hasMoreMedia: boolean;
+  loadMoreMedia: () => Promise<void>;
   thumbs: Record<string, string>;
   recent: RecentItem[];
   reopenLast: boolean;
@@ -57,6 +60,7 @@ export function useProjectController(options: Options): ProjectController {
   const [notice, setNotice] = useState<string | null>(null);
   const [project, setProject] = useState<ProjectStatus | null>(null);
   const [media, setMedia] = useState<MediaItem[]>([]);
+  const [mediaCursor, setMediaCursor] = useState<number | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [reopenLast, setReopenLastState] = useState(false);
@@ -90,6 +94,8 @@ export function useProjectController(options: Options): ProjectController {
     async (result: OpenResult) => {
       setProject(result.project);
       setMedia(result.media);
+      setMediaCursor(result.next_cursor);
+      setThumbs({});
       setUnsavedPrompt(false);
       onAnnounce(`Opened project ${result.project.name}`);
       await refreshRecent();
@@ -167,6 +173,14 @@ export function useProjectController(options: Options): ProjectController {
     notice,
     project,
     media,
+    hasMoreMedia: mediaCursor !== null,
+    loadMoreMedia: () =>
+      run(async () => {
+        if (mediaCursor === null) return;
+        const page = await projectCall<MediaPage>("project.media", { after: mediaCursor });
+        setMedia((current) => [...current, ...page.media]);
+        setMediaCursor(page.next_cursor);
+      }),
     thumbs,
     recent,
     reopenLast,
@@ -194,6 +208,8 @@ export function useProjectController(options: Options): ProjectController {
         const reply = await projectCall<OpenResult>("project.save_as", { parent, name });
         setProject(reply.project);
         setMedia(reply.media);
+        setMediaCursor(reply.next_cursor);
+        setThumbs({});
         onAnnounce(`Saved a copy as ${reply.project.name}.`);
         await refreshRecent();
       }),
@@ -206,6 +222,7 @@ export function useProjectController(options: Options): ProjectController {
         await projectCall("project.close", { discard: false });
         setProject(null);
         setMedia([]);
+        setMediaCursor(null);
         setThumbs({});
         onAnnounce("Project closed.");
         await refreshRecent();
@@ -217,6 +234,7 @@ export function useProjectController(options: Options): ProjectController {
         await projectCall("project.close", { discard });
         setProject(null);
         setMedia([]);
+        setMediaCursor(null);
         setThumbs({});
         setUnsavedPrompt(false);
         onAnnounce(discard ? "Closed and discarded unsaved changes." : "Saved and closed.");
@@ -224,21 +242,22 @@ export function useProjectController(options: Options): ProjectController {
       }),
     importMedia: (path) =>
       run(async () => {
-        const reply = await projectCall<{
+        const reply = await projectCall<MediaPage & {
           import: { duplicate: boolean } & ProjectStatus;
-          media: MediaItem[];
         }>("project.import", { path });
         setMedia(reply.media);
+        setMediaCursor(reply.next_cursor);
         const { duplicate, ...status } = reply.import;
         setProject(status);
         setNotice(duplicate ? "That file is already in the project." : "Media imported.");
       }),
     verify: () =>
       run(async () => {
-        const reply = await projectCall<{ checked: number; damaged: string[] }>("project.verify");
+        const reply = await projectCall<{ checked: number; damaged: string[]; damaged_count?: number }>("project.verify");
+        const damaged = reply.damaged_count ?? reply.damaged.length;
         setNotice(
-          reply.damaged.length
-            ? `${reply.damaged.length} of ${reply.checked} media files failed their checksum.`
+          damaged
+            ? `${damaged} of ${reply.checked} media files failed their checksum.`
             : `All ${reply.checked} media files match their checksums.`
         );
       }),

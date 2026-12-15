@@ -110,7 +110,12 @@ def main() -> int:
     try:
         session = Session(os.environ.pop("CHEHRA_SESSION_TOKEN", ""))
         while (frame := read_frame(sys.stdin.buffer)) is not None:
-            reply = json.dumps(session.handle(frame), separators=(",", ":")).encode()
+            message = session.handle(frame)
+            reply = json.dumps(message, separators=(",", ":")).encode()
+            if len(reply) > MAX_FRAME:
+                message["payload"] = {"ok": False, "code": "response_too_large",
+                                      "message": "Project response exceeds the IPC size limit."}
+                reply = json.dumps(message, separators=(",", ":")).encode()
             sys.stdout.buffer.write(struct.pack(">I", len(reply)) + reply)
             sys.stdout.buffer.flush()
             print('{"event":"ipc_request_completed"}', file=sys.stderr)

@@ -1,22 +1,15 @@
 {
   "schema_version": 1,
   "stage": "07",
-  "status": "BLOCKED",
-  "review": "CHANGES_REQUIRED",
+  "status": "AWAITING_REVIEW",
+  "review": "PENDING",
   "commit": "a5c1c3293f0cb963b54459a852715d07850b550a",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [
-    "Validate project identity before recovering work.",
-    "Make Save As complete and storage-isolated.",
-    "Validate reused media assets.",
-    "Make project lock acquisition race-safe.",
-    "Bound project IPC responses.",
-    "Record independent approval of corrected Stage 06."
-  ],
+  "blockers": [],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
@@ -29,33 +22,31 @@
     "stage": "06",
     "commit": "e7998f8858ecece5a4a13b933952f08ce5a4ec5b",
     "closure_commit": null,
-    "review": "OWNER_STATED_APPROVAL",
-    "review_record": "docs/stages/06/approval.md"
+    "review": "APPROVED",
+    "review_record": "docs/stages/06/re-review.md",
+    "reviewed_head": "5b4a144bf757472e0ee02ca8bdbed16efb088250"
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Sonnet High",
-    "path": "G:\\workspace\\Chehra-stage07",
+    "owner": "Codex GPT-6.2 Sol",
+    "path": "G:\\workspace\\Chehra-stage07-reviewed",
     "branch": "stage/07-project-lifecycle"
   },
-  "evidence": "docs/stages/07/evidence.md",
+  "evidence": "docs/stages/07/fix.md",
   "validation": {
+    "project_cases": 36,
     "project_tests_passed": 34,
-    "project_ui_e2e_passed": 2,
-    "design_e2e_passed": 1,
+    "project_tests_skipped": 2,
+    "project_ui_e2e_passed": 3,
     "ipc_tests_passed": 12,
     "scheduler_tests_passed": 9,
     "registry_tests_passed": 27,
-    "charter_tests_passed": 9,
-    "rust_tests_passed": 8,
-    "dependency_scan_findings": 0,
-    "exit_code": 0
+    "charter_tests_passed": 9
   },
   "reviewer": {
     "preferred": "Sol 6.2 Medium",
-    "actual": "Independent Codex GPT-6.2 Sol reviewer",
-    "verdict": "CHANGES_REQUIRED",
-    "preferred_unavailable": "Exact Sol 6.2 Medium effort unavailable for independent verification",
-    "reviewed_head": "378376f37bd0fcc5707e7713a3e63a2c44863c89"
+    "actual": null,
+    "verdict": null,
+    "previous": "CHANGES_REQUIRED at 378376f"
   }
 }

@@ -273,6 +273,11 @@ export function ActiveProjectCard({ controller }: { controller: ProjectControlle
                 ))}
               </tbody>
             </table>
+            {controller.hasMoreMedia && (
+              <Button disabled={controller.busy} onClick={() => void controller.loadMoreMedia()}>
+                Load More Media
+              </Button>
+            )}
           </div>
         )}
       </div>

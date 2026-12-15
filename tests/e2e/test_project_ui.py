@@ -138,6 +138,35 @@ class ProjectUiTests(unittest.TestCase):
     def main_text(self, page):
         return page.locator("main").inner_text()
 
+    def test_import_exposes_new_media_page(self):
+        bridge = Bridge(self.home)
+        try:
+            self.assertTrue(bridge.invoke("project_request", {"op": "project.create", "args": {
+                "parent": str(self.parent), "name": "paged"}})["ok"])
+            for index in range(20):
+                path = self.media / f"existing-{index:02}.png"
+                path.write_bytes(png(pixel=(index, 60, 40)))
+                self.assertTrue(bridge.invoke("project_request", {"op": "project.import", "args": {
+                    "path": str(path)}})["ok"])
+            self.assertTrue(bridge.invoke("project_request", {"op": "project.save", "args": {}})["ok"])
+        finally:
+            bridge.stop()
+        with sync_playwright() as p:
+            bridge, browser, page = self.launch(p)
+            try:
+                page.get_by_text("paged", exact=True).wait_for()
+                page.get_by_role("button", name="Open", exact=True).click()
+                page.get_by_text("Project: paged").wait_for()
+                more = page.get_by_role("button", name="Load More Media")
+                self.assertEqual(more.count(), 0)
+                page.fill("#import-media-path", str(self.media / "ref.png"))
+                page.get_by_role("button", name="Import Media").click()
+                more.click()
+                page.get_by_text("ref.png", exact=True).wait_for()
+            finally:
+                browser.close()
+                bridge.stop()
+
     def test_project_lifecycle_through_the_real_worker(self):
         project_dir = self.parent / "alpha.chehra"
         with sync_playwright() as p:

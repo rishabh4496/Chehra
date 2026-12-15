@@ -43,9 +43,13 @@ export interface StartupInfo {
   default_parent: string;
 }
 
-export interface OpenResult {
-  project: ProjectStatus;
+export interface MediaPage {
   media: MediaItem[];
+  next_cursor: number | null;
+}
+
+export interface OpenResult extends MediaPage {
+  project: ProjectStatus;
 }
 
 export class ProjectCallError extends Error {
