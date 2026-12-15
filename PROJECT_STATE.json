@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "stage": "10",
-  "status": "AWAITING_REVIEW",
+  "status": "BLOCKED",
   "review": "PENDING",
   "commit": "566b16b48f346cf64e115642b58783f891b362d5",
   "spec": {
@@ -10,8 +10,8 @@
     "revision": "2.0"
   },
   "blockers": [
-    "Independent review of the fourth-review fixes (author Claude Opus 5.5; a different reviewer is needed).",
-    "Trusted release signing identity and deployment allowlist not provisioned."
+    "Trusted release signing identity and deployment allowlist not provisioned.",
+    "Fifth review (APPROVED WITH LIMITATIONS) is same-family with the fix author; needs a different reviewer or the owner's explicit acceptance, as for Stage 09."
   ],
   "review_policy": {
     "codex_fallback_authorized": true,
@@ -20,7 +20,7 @@
   },
   "next_stage": "11",
   "advance_allowed": false,
-  "review_record": "docs/stages/10/review-4.md",
+  "review_record": "docs/stages/10/review-5.md",
   "previous_stage": {
     "stage": "09",
     "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
@@ -56,17 +56,25 @@
       "verdict": "CHANGES_REQUIRED",
       "record": "docs/stages/10/review-4.md",
       "reviewed_commit": "c20a1cdfeb39"
+    },
+    "fifth_review": {
+      "actual": "fresh-context Claude Opus 5.5 subagent (same family as the 566b16b author)",
+      "verdict": "APPROVED_WITH_LIMITATIONS",
+      "record": "docs/stages/10/review-5.md",
+      "reviewed_commits": [
+        "566b16b",
+        "49eb0ed",
+        "2770775"
+      ]
     }
   },
   "validation": {
-    "calibration_passed": 28,
     "reference_passed": 36,
     "project_passed": 34,
     "project_skipped": 2,
     "project_initial_exit": 1,
     "project_skip_reason": "Windows sandbox denied junction and symlink fixtures",
     "ipc_passed": 12,
-    "registry_passed": 32,
     "scheduler_passed": 9,
     "charter_passed": 9,
     "real_held_out_view_run": true,
@@ -97,7 +105,8 @@
         13.4
       ],
       "train_yaw_span_deg": 47.1
-    }
+    },
+    "calibration_tests_passed_without_private_bundle": "29 passed, 3 skipped"
   },
   "published_baseline": "bd0d0e66c06360c57a51762c95f0cb5bb554ff9a"
 }

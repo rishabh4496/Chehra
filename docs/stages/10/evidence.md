@@ -1,6 +1,6 @@
 # Stage 10 evidence
 
-Implementation commit `0f655dbb581e00ea4cd4e130d1bd14b4e4390d17` on GitHub. The equivalent local commit is `5874c5a758ba4d862d855916869d6dd35f47e09d` on `stage/10-unblock-local`. The isolated checkout began from the verified tree of published commit `bd0d0e66c06360c57a51762c95f0cb5bb554ff9a`. The local import commit `3cd312c84d43fda4cc390afd1af3187b8be66de9` preserves the tree, not the published commit ancestry.
+Implementation commits on GitHub: `0f655dbb581e00ea4cd4e130d1bd14b4e4390d17` (restricted local head and mapping), `c20a1cd` (install-all and held-out protocol) and `566b16b` (fourth-review fixes). The equivalent local commit is `5874c5a758ba4d862d855916869d6dd35f47e09d` on `stage/10-unblock-local`. The isolated checkout began from the verified tree of published commit `bd0d0e66c06360c57a51762c95f0cb5bb554ff9a`. The local import commit `3cd312c84d43fda4cc390afd1af3187b8be66de9` preserves the tree, not the published commit ancestry.
 
 ## Results
 
@@ -40,4 +40,4 @@ The mapping is approximate, especially at profile angles. Sampling uses whole-fr
 
 ## Rollback
 
-Revert implementation commit `0f655dbb581e00ea4cd4e130d1bd14b4e4390d17` and the subsequent Stage 10 records commit. Remove the ignored local Stage 10 cache only if its private evidence is no longer needed. No owner source files were modified.
+Revert `566b16b`, `c20a1cd` and `0f655dbb581e00ea4cd4e130d1bd14b4e4390d17` with their Stage 10 records commits, newest first. Remove the ignored local Stage 10 cache only if its private evidence is no longer needed. No owner source files were modified.
