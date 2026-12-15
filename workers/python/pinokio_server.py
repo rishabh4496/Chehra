@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import atexit
 import hmac
 import json
 import mimetypes
@@ -11,6 +10,9 @@ import secrets
 import signal
 import sys
 import threading
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,7 +29,8 @@ import worker  # noqa: E402
 MAX_RPC_BYTES = worker.MAX_FRAME
 
 
-def create_server(port: int = 0, home: Path | None = None, dist_dir: Path | None = None) -> tuple[ThreadingHTTPServer, project.Service, str]:
+@contextmanager
+def create_server(port: int = 0, home: Path | None = None, dist_dir: Path | None = None) -> Iterator[ThreadingHTTPServer]:
     dist = (dist_dir or DIST_DIR).resolve()
     if not (dist / "index.html").is_file():
         raise FileNotFoundError(f"Built UI missing at {dist}; run npm run build in apps/desktop first.")
@@ -35,6 +38,7 @@ def create_server(port: int = 0, home: Path | None = None, dist_dir: Path | None
     token = secrets.token_hex(32)
     service = project.Service(home=home)
     lock = threading.Lock()
+    closing = False
     index_raw = (dist / "index.html").read_text(encoding="utf-8")
     bridge_tag = f'<script>window.__CHEHRA_BRIDGE_TOKEN__={json.dumps(token)};</script>'
     index_html = (index_raw.replace("</head>", f"{bridge_tag}</head>", 1) if "</head>" in index_raw else bridge_tag + index_raw).encode("utf-8")
@@ -121,17 +125,27 @@ def create_server(port: int = 0, home: Path | None = None, dist_dir: Path | None
                 return
 
             with lock:
-                try:
-                    reply = {"ok": True, "result": service.call(req["op"], req.get("args") or {})}
-                except project.ProjectError as exc:
-                    reply = {"ok": False, "code": exc.code, "message": exc.message, **exc.extra}
-                except Exception:
-                    reply = {"ok": False, "code": "internal", "message": "Operation failed."}
+                pending = None if closing else executor.submit(service.call, req["op"], req.get("args") or {})
+            if pending is None:
+                self._send_bytes(HTTPStatus.SERVICE_UNAVAILABLE, b'{"ok":false,"code":"shutdown","message":"Studio is stopping."}', "application/json")
+                return
+            try:
+                reply = {"ok": True, "result": pending.result()}
+            except project.ProjectError as exc:
+                reply = {"ok": False, "code": exc.code, "message": exc.message, **exc.extra}
+            except Exception:
+                reply = {"ok": False, "code": "internal", "message": "Operation failed."}
 
             self._send_bytes(HTTPStatus.OK, json.dumps(reply, separators=(",", ":")).encode("utf-8"), "application/json")
 
-    server = ThreadingHTTPServer(("127.0.0.1", int(port)), ChehraPinokioHandler)
-    return server, service, token
+    # SQLite requires one owning thread for the open project, including shutdown.
+    with ThreadPoolExecutor(max_workers=1) as executor, ThreadingHTTPServer(("127.0.0.1", int(port)), ChehraPinokioHandler) as server:
+        try:
+            yield server
+        finally:
+            with lock:
+                closing = True
+            executor.submit(service.shutdown).result()
 
 
 def main() -> int:
@@ -139,22 +153,14 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=0, help="Port to bind on 127.0.0.1 (0 picks ephemeral)")
     args = parser.parse_args()
 
-    server, service, _ = create_server(port=args.port)
-    bound_port = server.server_address[1]
-    atexit.register(service.shutdown)
+    with create_server(port=args.port) as server:
+        def _stop(*_args) -> None:
+            threading.Thread(target=server.shutdown, daemon=True).start()
 
-    def _stop(*_args) -> None:
-        threading.Thread(target=server.shutdown, daemon=True).start()
-
-    signal.signal(signal.SIGINT, _stop)
-    signal.signal(signal.SIGTERM, _stop)
-
-    print(f"Chehra Studio running at http://127.0.0.1:{bound_port}", flush=True)
-    try:
+        signal.signal(signal.SIGINT, _stop)
+        signal.signal(signal.SIGTERM, _stop)
+        print(f"Chehra Studio running at http://127.0.0.1:{server.server_port}", flush=True)
         server.serve_forever()
-    finally:
-        service.shutdown()
-        server.server_close()
     return 0
 
 
