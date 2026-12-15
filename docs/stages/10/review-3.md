@@ -40,3 +40,7 @@ Owner acceptance of the licence restrictions (see 3), generalization to other su
 ## Rollback
 
 This record changes only documents and state. Revert it to restore `review: PENDING`.
+
+## Owner confirmation (2026-12-16)
+
+The owner confirmed directly to the reviewer, in this session: "Yes, I accepted" the FLAME 2023 Open content restrictions (no pornographic, fake, misleading or defamatory content) for local fitting. Finding 3 is resolved. Findings 1 and 2 still block approval.

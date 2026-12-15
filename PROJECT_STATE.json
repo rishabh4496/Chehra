@@ -12,7 +12,6 @@
   "blockers": [
     "models.py install with no ids fails on the local-only chehra-head (Stage 02 clean-install regression).",
     "Real-view evaluation does not measure held-out generalization: near-identical frontal training views, in-sample held-out scoring, yaw-dependent normalizer. Landmark-split NME 0.127/0.142, no better than template shape.",
-    "Owner to confirm directly the acceptance of FLAME 2023 Open content restrictions that the chehra-head approval cites.",
     "Trusted release signing identity and deployment allowlist not provisioned."
   ],
   "review_policy": {
@@ -50,7 +49,8 @@
       "reviewed_commits": [
         "0f655dbb581e00ea4cd4e130d1bd14b4e4390d17",
         "a5a1a4d"
-      ]
+      ],
+      "owner_licence_confirmation": "Owner confirmed acceptance of the FLAME 2023 Open content restrictions directly to the reviewer on 2026-12-16."
     }
   },
   "validation": {
