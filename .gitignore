@@ -34,8 +34,10 @@ exports/
 # Local download cache (model bytes never enter Git)
 .cache/
 
-# Original desktop application icon
+# Original desktop application icon and Stage 06 UI design screenshots (no faces)
 !apps/desktop/src-tauri/icons/icon.png
+!docs/stages/06/screenshots/
+!docs/stages/06/screenshots/*.png
 
 # Tauri generated schemas
 apps/desktop/src-tauri/gen/
