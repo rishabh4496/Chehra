@@ -7,3 +7,5 @@ Status **BLOCKED**. Do not advance to Stage 11.
 - Review the mapping, held-out all-point errors, license restrictions and local-only signing boundary. Provision a trusted release signer for deployment. Re-run skipped Windows path tests on an unrestricted runner.
 - The preferred reviewer was unavailable in the prior review cycle. The owner permits an independent Codex reviewer when the specified reviewer is unavailable. Record the actual reviewer, availability evidence, reviewed commit and verdict. Do not self-approve.
 - The private consent record, development signature, allowlist and converted head are in the ignored local cache. Private signing material was discarded. The local signature is not a release credential.
+
+Third independent review (Claude Opus 5.5) returned CHANGES REQUIRED: [review-3.md](docs/stages/10/review-3.md). Stage 11 stays gated.

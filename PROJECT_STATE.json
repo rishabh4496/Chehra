@@ -2,7 +2,7 @@
   "schema_version": 1,
   "stage": "10",
   "status": "BLOCKED",
-  "review": "PENDING",
+  "review": "CHANGES_REQUIRED",
   "commit": "0f655dbb581e00ea4cd4e130d1bd14b4e4390d17",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -10,8 +10,10 @@
     "revision": "2.0"
   },
   "blockers": [
-    "Independent review of the new mapping and real-view evidence is pending.",
-    "A trusted release signing identity and deployment allowlist have not been provisioned. Local development signature is verified only."
+    "models.py install with no ids fails on the local-only chehra-head (Stage 02 clean-install regression).",
+    "Real-view evaluation does not measure held-out generalization: near-identical frontal training views, in-sample held-out scoring, yaw-dependent normalizer. Landmark-split NME 0.127/0.142, no better than template shape.",
+    "Owner to confirm directly the acceptance of FLAME 2023 Open content restrictions that the chehra-head approval cites.",
+    "Trusted release signing identity and deployment allowlist not provisioned."
   ],
   "review_policy": {
     "codex_fallback_authorized": true,
@@ -20,7 +22,7 @@
   },
   "next_stage": "11",
   "advance_allowed": false,
-  "review_record": null,
+  "review_record": "docs/stages/10/review-3.md",
   "previous_stage": {
     "stage": "09",
     "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
@@ -40,7 +42,16 @@
     "actual": null,
     "verdict": "PENDING",
     "availability_note": "Preferred reviewer unavailable in prior review cycle; owner authorized independent Codex fallback.",
-    "previous_record": "docs/stages/10/review-2.md"
+    "previous_record": "docs/stages/10/review-2.md",
+    "third_review": {
+      "actual": "Claude Opus 5.5 (effort unverified; separate checkout; did not author 0f655db/a5a1a4d)",
+      "verdict": "CHANGES_REQUIRED",
+      "record": "docs/stages/10/review-3.md",
+      "reviewed_commits": [
+        "0f655dbb581e00ea4cd4e130d1bd14b4e4390d17",
+        "a5a1a4d"
+      ]
+    }
   },
   "validation": {
     "calibration_passed": 28,

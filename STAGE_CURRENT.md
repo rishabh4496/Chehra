@@ -6,3 +6,5 @@ Status **BLOCKED** pending independent review and release trust provisioning. Lo
 - Read [evidence](docs/stages/10/evidence.md), [mapping and trust](docs/stages/10/mapping.md) and [held-out results](docs/stages/10/evaluation.json).
 - The owner accepted the FLAME Open restrictions and confirmed local fitting consent. The signed development manifest is local only. A release operator must provision and trust the release signer.
 - An independent reviewer must assess the mapping, real-view results and trust boundary. Windows junction and symlink tests need an unrestricted runner.
+
+Third independent review: **CHANGES REQUIRED**. See [review-3.md](docs/stages/10/review-3.md). Fix install-all for local-only entries, redo the held-out evaluation with a yaw-spanning train split and true held-out scoring, and have the owner confirm the licence acceptance.
