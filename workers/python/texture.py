@@ -217,17 +217,25 @@ def clamped_atlas_coords(atlas: Atlas, face_ids: np.ndarray, bary: np.ndarray) -
 
 
 def fuse_texture(asset: cal.ParametricHeadAsset, shape: np.ndarray, views: Sequence[FusionView],
-                 atlas_size: int = 1024, depth_tolerance_m: float = 0.002) -> Texture:
+                 atlas_size: int = 1024, depth_tolerance_m: float = 0.002,
+                 view_weights: Sequence[float] | None = None) -> Texture:
     """Fuse views into the atlas with z-buffer visibility, foreshortening weights and per-view exposure gains."""
     if not views:
         raise cal.CalibrationError("Texture fusion needs at least one view")
     if not any(v.genuine for v in views):
         raise cal.CalibrationError("Texture fusion needs at least one genuine view")
+    if view_weights is not None:
+        vw = cal.ensure_finite(np.asarray(view_weights, dtype=np.float64), "view_weights").reshape(-1)
+        if len(vw) != len(views) or np.any(vw < 0):
+            raise cal.CalibrationError("view_weights must match views and be non-negative")
+    else:
+        vw = np.ones(len(views), dtype=np.float64)
     atlas = Atlas.for_faces(len(asset.faces), atlas_size)
     texel_face, texel_bary = atlas.texels()
     used = texel_face >= 0
     tf, tb = texel_face[used], texel_bary[used]
     samples, weights, _ = sample_views_on_atlas(asset, shape, views, atlas, tf, tb, depth_tolerance_m)
+    weights = weights * vw[:, None]
     genuine = np.array([v.genuine for v in views])
     gains = estimate_exposure_gains(samples, weights, genuine)
     samples = samples * gains[:, None, :]
