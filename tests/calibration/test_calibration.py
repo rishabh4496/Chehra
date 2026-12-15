@@ -153,7 +153,7 @@ class CoordinateAndSafetyTests(unittest.TestCase):
                 "registry_version": "test",
                 "artifacts": [
                     {
-                        "id": "flame-2023-open",
+                        "id": "chehra-head",
                         "name": "Test FLAME",
                         "kind": "model",
                         "status": "approved",

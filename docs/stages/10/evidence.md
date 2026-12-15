@@ -2,16 +2,16 @@
 
 Stage 10 was started from approved Stage 09 (`007b34a1491ce0290fc1da3dd8fddcd206f4a372`) by **Gemini 4 Hydrogen (High)** (playbook owner `Luna 6 XHigh` unavailable in this session) on branch `stage/10-camera-fitting` in worktree `G:\workspace\Chehra-stage10`. Implementation commit: `d21e0b2c14378314c526ad46dfaf0731e7a9e84a`.
 
-Status is **BLOCKED** pending external procurement and private real-view validation: `flame-2023-open` remains `quarantined` in [registry/models.json](../../../registry/models.json) (`sha256: null`, `size: null`, `"fallback": "None; Stage 10 is blocked until approved."`), and held-out real-view human photographs are outside Git.
+Status is **BLOCKED** pending external procurement and private real-view validation: `chehra-head` remains `quarantined` in [registry/models.json](../../../registry/models.json) (`sha256: null`, `size: null`, `"fallback": "None; Stage 10 is blocked until approved."`), and held-out real-view human photographs are outside Git.
 
 ## What was built
 
 - [0003-coordinates.md](../../decisions/0003-coordinates.md): Canonical coordinate conventions and units (right-handed world `+Y` up in meters, radians internally, OpenCV pinhole `+Y` down / `+Z` forward world-to-camera transform `[R | t]` with $\det(R) = +1$, MediaPipe normalized `[0, 1]^2` pixel mapping, and pickle-free asset boundary).
 - [calibration.py](../../../workers/python/calibration.py):
   - `validate_rotation_matrix`, `project_to_so3`, `rodrigues_to_matrix`, `matrix_to_rodrigues`, and finite-value checks (mirrored reflections and `NaN`/`Inf` fail closed).
-  - `load_approved_flame_asset`: fail-closed loader bound to `models.load(..., require_signature=True)` and `models.pick(..., ["flame-2023-open"])`, explicitly rejecting `.pkl` pickle files and verifying signed `.safetensors` tensors via `model_security.load_tensor`.
+  - `load_approved_flame_asset`: fail-closed loader bound to `models.load(..., require_signature=True)` and `models.pick(..., ["chehra-head"])`, explicitly rejecting `.pkl` pickle files and verifying signed `.safetensors` tensors via `model_security.load_tensor`.
   - `fit_multiview`: two-phase IRLS Levenberg-Marquardt multi-view bundle adjustment with $SO(3)$ Lie-algebra tangent retraction, optimizing shared focal length, shared identity shape $\beta$, per-view pose $(\omega_v, t_v)$ and expression $\psi_v$, Huber robust landmark loss, soft silhouette contour loss, L2 regularization, outer outlier rejection, `freeze_shape` held-out evaluation, normalized landmark error (`nme_iod`), and per-vertex `compute_confidence_atlas` (unseen back-of-head vertices stay `0.0`).
-- [test_calibration.py](../../../tests/calibration/test_calibration.py): Tests Rodrigues round-trip and mirror rejection, fail-closed quarantined `flame-2023-open` + `.pkl` refusal + signed `.safetensors` load, and 5-view synthetic known-camera recovery with 2 injected gross outliers (`+38/-25`, `-30/+32` px), silhouette constraints, confidence atlas, and held-out novel view reprojection.
+- [test_calibration.py](../../../tests/calibration/test_calibration.py): Tests Rodrigues round-trip and mirror rejection, fail-closed quarantined `chehra-head` + `.pkl` refusal + signed `.safetensors` load, and 5-view synthetic known-camera recovery with 2 injected gross outliers (`+38/-25`, `-30/+32` px), silhouette constraints, confidence atlas, and held-out novel view reprojection.
 
 ## Observed synthetic recovery metrics & tests (all exit `0`)
 
@@ -25,6 +25,6 @@ Status is **BLOCKED** pending external procurement and private real-view validat
 
 ## Blockers & rollback
 
-1. `flame-2023-open` in `registry/models.json` is `quarantined` (`sha256: null`, `size: null`) pending legal review of provider restrictions and owner-performed account download + sandboxed `.safetensors` conversion.
+1. `chehra-head` in `registry/models.json` is `quarantined` but now pinned (sha256 `3479d07e…`, 48,462,120 bytes) pending the owner's acceptance of the provider restrictions, a reviewed landmark mapping and a signed manifest. See [chehra-head.md](chehra-head.md).
 2. Held-out **real-view** reprojection requires private authorized captures (`CHEHRA_STAGE08_AUTHORIZED_CONFIG`). Token totals are `null`.
 3. Rollback: revert `d21e0b2c14378314c526ad46dfaf0731e7a9e84a` and the Stage 10 records commit (or remove worktree `G:\workspace\Chehra-stage10`) to return to `007b34a`.

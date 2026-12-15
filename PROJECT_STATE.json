@@ -10,7 +10,7 @@
     "revision": "2.0"
   },
   "blockers": [
-    "flame-2023-open remains quarantined in registry/models.json (sha256: null, size: null) pending legal review, owner account download, and sandboxed pickle-free conversion.",
+    "chehra-head (owner adaptation of FLAME 2023 Open) is pinned but quarantined in registry/models.json: needs the owner's recorded acceptance of the provider's content restrictions, a reviewed MediaPipe-to-iBUG landmark mapping, and a signed manifest (no release key yet).",
     "Held-out real-view reprojection requires private authorized captures (CHEHRA_STAGE08_AUTHORIZED_CONFIG) unavailable in this session."
   ],
   "review_policy": {

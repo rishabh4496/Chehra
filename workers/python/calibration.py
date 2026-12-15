@@ -12,6 +12,7 @@ import hashlib
 import math
 import os
 import sys
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
@@ -28,7 +29,7 @@ class CalibrationError(ValueError):
 
 
 class AssetBlockedError(CalibrationError):
-    """Raised when flame-2023-open is quarantined, unapproved, unverified, or unsafe."""
+    """Raised when chehra-head is quarantined, unapproved, unverified, or unsafe."""
 
 
 def ensure_finite(arr: np.ndarray, name: str) -> np.ndarray:
@@ -164,6 +165,13 @@ class ParametricHeadAsset:
         object.__setattr__(self, "shapedirs", sd)
         object.__setattr__(self, "exprdirs", ed)
 
+    def with_components(self, n_shape: int, n_expr: int) -> "ParametricHeadAsset":
+        """Keep the first n_shape/n_expr basis components: fewer components fit faster, more fit finer detail."""
+        if not (1 <= n_shape <= self.shapedirs.shape[2] and 1 <= n_expr <= self.exprdirs.shape[2]):
+            raise CalibrationError(
+                f"n_shape must be 1..{self.shapedirs.shape[2]} and n_expr 1..{self.exprdirs.shape[2]}")
+        return dataclasses.replace(self, shapedirs=self.shapedirs[:, :, :n_shape], exprdirs=self.exprdirs[:, :, :n_expr])
+
 
 def load_approved_flame_asset(
     *,
@@ -172,7 +180,7 @@ def load_approved_flame_asset(
     allowed_signers: Path | None = None,
     registry_path: Path | None = None,
 ) -> ParametricHeadAsset:
-    """Fail-closed loader for FLAME 2023 Open. Refuses quarantined entries and pickle files."""
+    """Fail-closed loader for the Chehra head (adaptation of FLAME 2023 Open). Refuses quarantined entries and pickle files."""
     scripts = str(ROOT / "scripts")
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
@@ -187,22 +195,22 @@ def load_approved_flame_asset(
             allowed_signers=allowed_signers,
             require_signature=True,
         )
-        entry = models.pick(registry, ["flame-2023-open"])[0]
+        entry = models.pick(registry, ["chehra-head"])[0]
     except (models.RegistryError, VerificationError, OSError, ValueError) as exc:
         raise AssetBlockedError(
-            f"FLAME 2023 Open cannot be enabled until legal review, hash pinning, and signed approval: {exc}"
+            f"Chehra head cannot be enabled until legal review, hash pinning, and signed approval: {exc}"
         ) from exc
 
     target = asset_path or (Path(os.environ.get("CHEHRA_MODEL_DIR") or models.DEFAULT_DEST) / entry["filename"])
     if target.suffix.lower() == ".pkl":
-        raise AssetBlockedError("Unsafe pickle (.pkl) is forbidden; convert FLAME Open to safetensors in a sandbox")
+        raise AssetBlockedError("Unsafe pickle (.pkl) is forbidden; convert the Chehra bundle with scripts/convert_chehra.py")
     if regular_stat(target) is None:
-        raise AssetBlockedError(f"Missing verified FLAME Open asset at {target}")
+        raise AssetBlockedError(f"Missing verified Chehra head asset at {target}")
     if regular_stat(target).st_size != entry["size"]:
-        raise AssetBlockedError("FLAME Open file size differs from the signed registry")
+        raise AssetBlockedError("Chehra head file size differs from the signed registry")
     data = target.read_bytes()
     if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
-        raise AssetBlockedError("FLAME Open bytes do not match signed registry SHA-256 and size")
+        raise AssetBlockedError("Chehra head bytes do not match signed registry SHA-256 and size")
 
     if target.suffix.lower() == ".safetensors":
         required = ("v_template", "shapedirs", "exprdirs", "faces", "landmark_indices", "contour_indices", "iod_pair")
@@ -215,7 +223,7 @@ def load_approved_flame_asset(
                     raise AssetBlockedError(f"Unsupported tensor dtype {dtype_tag} for {name}")
                 tensors[name] = np.frombuffer(raw, dtype=np.dtype(dtype_map[dtype_tag]).newbyteorder("<")).reshape(shape).copy()
         except VerificationError as exc:
-            raise AssetBlockedError(f"FLAME Open safetensors verification failed: {exc}") from exc
+            raise AssetBlockedError(f"Chehra head safetensors verification failed: {exc}") from exc
     else:
         raise AssetBlockedError(f"Unsupported safe FLAME Open format: {target.suffix}")
 

@@ -1,5 +1,5 @@
 {
-  "registry_version": "2026-12-15.2",
+  "registry_version": "2026-12-15.4",
   "policy": "Only status approved may be downloaded or imported. Approval needs an explicit permissive weight license from the rights holder, no known third-party noncommercial or research-only training data, and exact SHA-256 and size of upstream bytes. Audit in docs/stages/02/audit.md. Not legal advice.",
   "artifacts": [
     {
@@ -84,32 +84,67 @@
     },
     {
       "id": "flame-2023-open",
-      "name": "FLAME 2023 Open (flame2023_Open.pkl)",
+      "name": "FLAME 2023 Open upstream (flame2023_Open.pkl)",
       "kind": "model",
-      "status": "quarantined",
-      "reason": "CC BY 4.0 plus provider restrictions (no pornographic use; no fake, libelous, misleading or defamatory content except peer-reviewed scientific analysis). Source pickle bytes are now pinned (owner-downloaded 2026-12-15). Still quarantined until the owner records acceptance of the added restrictions, a reviewed landmark/contour embedding exists, and the converted safetensors is hashed and signed into the registry. The runtime sha256/size stay null until then.",
+      "status": "rejected",
+      "reason": "The upstream file is a Python pickle and is never installed or loaded. Its bytes are pinned for provenance only; the usable form is the owner's adaptation chehra-head, whose arrays were verified bit-identical to these bytes.",
       "supplier": "Max Planck Institute for Intelligent Systems",
       "source_url": "https://flame.is.tuebingen.mpg.de/",
       "revision": null,
-      "filename": "flame2023_Open.safetensors",
-      "sha256": null,
-      "size": null,
+      "filename": "flame2023_Open.pkl",
+      "sha256": "e75a0990728ba038c7da2a420ae4396f7ddd7781366c13026066c5b24f127623",
+      "size": 53023668,
       "license": {
         "spdx": "CC-BY-4.0",
         "evidence": [
-          "https://flame.is.tuebingen.mpg.de/modellicense.html"
+          "https://flame.is.tue.mpg.de/modellicense.html"
         ]
       },
-      "data_terms": "Academic FLAME 2017-2023 variants are noncommercial and excluded. Citation of the FLAME paper required.",
-      "format": "safetensors geometry converted from the pinned pickle by scripts/convert_flame.py (v_template, shapedirs, exprdirs, faces; no landmark ids)",
+      "data_terms": "CC BY 4.0 plus provider restrictions (no pornographic use; no fake, libelous, misleading or defamatory content except peer-reviewed analysis). Citation of the FLAME paper required. Academic FLAME 2017-2023 variants are noncommercial and excluded.",
+      "format": "Python pickle (unsafe to unpickle)",
+      "backend": "Provenance only",
+      "fallback": "chehra-head",
+      "attribution": "Li, Bolkart, Black, Li, Romero. Learning a model of facial shape and expression from 4D scans. ACM TOG 2017."
+    },
+    {
+      "id": "chehra-head",
+      "name": "Chehra head 1.0.0 (owner adaptation of FLAME 2023 Open)",
+      "kind": "model",
+      "status": "quarantined",
+      "reason": "CC BY 4.0 plus provider restrictions that stay in force on this adaptation: no pornographic use, and no fake, libelous, misleading or defamatory content (peer-reviewed scientific analysis excepted). The owner's bundle was verified bit-identical to the pinned upstream arrays and its landmarks reproduce from the model. Quarantined until the owner records acceptance of those restrictions, the MediaPipe-to-iBUG landmark mapping is reviewed, and the manifest is signed. Not downloadable (no hosted source yet).",
+      "supplier": "Owner adaptation of Max Planck Institute for Intelligent Systems FLAME 2023 Open",
+      "source_url": null,
+      "revision": "1.0.0",
+      "filename": "chehra_head.safetensors",
+      "sha256": "3479d07e567c1e9b44ccc435f4505e0f1276c81f6e72cba775be2499ddfb9575",
+      "size": 48462120,
+      "license": {
+        "spdx": "CC-BY-4.0",
+        "evidence": [
+          "https://flame.is.tue.mpg.de/modellicense.html",
+          "https://creativecommons.org/licenses/by/4.0/"
+        ]
+      },
+      "data_terms": "Adaptation of FLAME 2023 Open. Changes: repackaged without chumpy/scipy as NumPy arrays, dense105 landmark embedding added, converted to safetensors. Attribution and citation of the FLAME paper required; the provider's content restrictions apply to every use. Academic FLAME 2017-2023 files are noncommercial and refused.",
+      "format": "safetensors converted by scripts/convert_chehra.py (v_template, shapedirs, exprdirs, faces, landmark_indices, contour_indices, iod_pair)",
       "backend": "Geometry fitting (Stage 10)",
       "fallback": "None; Stage 10 is blocked until approved.",
       "attribution": "Li, Bolkart, Black, Li, Romero. Learning a model of facial shape and expression from 4D scans. ACM TOG 2017.",
       "source_artifact": {
-        "filename": "flame2023_Open.pkl",
-        "sha256": "e75a0990728ba038c7da2a420ae4396f7ddd7781366c13026066c5b24f127623",
-        "size": 53023668,
-        "obtained": "owner download from the MPI account, file dated 2025-09-29; supplied locally 2026-12-15"
+        "filename": "chehra.npz",
+        "sha256": "1c14b089afdbef2844e19b6131e60e7f70621293822a4b2b6da9e0b1879c620a",
+        "size": 47306647,
+        "obtained": "owner-built bundle supplied locally 2026-12-15; arrays verified bit-identical to upstream_source"
+      },
+      "landmark_source": {
+        "filename": "chehra_landmarks_dense105.json",
+        "sha256": "e91bb22db21dace010a8da55ee5fd1d790ae11f685dc35f1c8fc2fa18083a677",
+        "size": 10358,
+        "obtained": "owner-built; reproduced identically by the owner's build_landmarks.py from chehra.npz on 2026-12-15"
+      },
+      "upstream_source": {
+        "ref": "flame-2023-open",
+        "note": "pinned on the flame-2023-open entry"
       },
       "rejected_sources": [
         {

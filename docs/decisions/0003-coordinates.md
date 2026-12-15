@@ -29,5 +29,5 @@ Status: Stage 10 specification, aligned with [0001 — Local-first reconstructio
 
 ## Asset & Security Boundary
 
-- Production fitting accepts only an `approved`, SHA-256-pinned, signed asset from `registry/models.json` (`flame-2023-open`) converted out of unsafe `.pkl` into typed `safetensors` or pickle-free `.npz` (`allow_pickle=False`).
-- Until `flame-2023-open` leaves `quarantined` status, production asset loading fails closed and only synthetic parametric fixtures may be used for calibration verification.
+- Production fitting accepts only an `approved`, SHA-256-pinned, signed asset from `registry/models.json` (`chehra-head`) converted out of unsafe `.pkl` into typed `safetensors` or pickle-free `.npz` (`allow_pickle=False`).
+- Until `chehra-head` leaves `quarantined` status, production asset loading fails closed and only synthetic parametric fixtures may be used for calibration verification.

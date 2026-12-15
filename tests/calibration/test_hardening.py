@@ -81,5 +81,17 @@ class BoundedAssetReadTests(unittest.TestCase):
                     cal.load_approved_flame_asset(asset_path=target, signature=Path("s"), allowed_signers=Path("a"))
 
 
+class ComponentCountTests(unittest.TestCase):
+    def test_with_components_keeps_the_leading_basis_vectors_and_checks_bounds(self):
+        asset = base._make_synthetic_head_asset()  # 4 shape and 3 expression components
+        small = asset.with_components(2, 1)
+        np.testing.assert_array_equal(small.shapedirs, asset.shapedirs[:, :, :2])
+        np.testing.assert_array_equal(small.exprdirs, asset.exprdirs[:, :, :1])
+        self.assertEqual(cal.deform_vertices(small, np.zeros(2), np.zeros(1)).shape, asset.v_template.shape)
+        for bad in ((0, 1), (1, 0), (5, 1), (1, 4)):
+            with self.assertRaises(cal.CalibrationError, msg=bad):
+                asset.with_components(*bad)
+
+
 if __name__ == "__main__":
     unittest.main()

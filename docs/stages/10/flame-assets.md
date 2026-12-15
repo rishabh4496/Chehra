@@ -1,5 +1,7 @@
 # Stage 10 FLAME assets: what was supplied, what is pinned, what is still needed
 
+> Superseded in part: `scripts/convert_flame.py` and the quarantined `flame-2023-open` runtime entry described below were replaced by `scripts/convert_chehra.py` and `chehra-head`; `flame-2023-open` is now a provenance-only `rejected` entry pinning the upstream pickle. See [chehra-head.md](chehra-head.md). The audit of the six upstream files and their licences still stands.
+
 Date 2026-12-15. Supplied by the owner in `G:\test file` (never copied into Git). Handled by Claude Sonnet 5.5.
 
 ## Files and licences
