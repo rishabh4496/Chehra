@@ -25,6 +25,7 @@ import calibration as cal
 SOURCE_UNOBSERVED, SOURCE_SYNTHETIC, SOURCE_GENUINE = 0, 1, 2
 IDENTITY_FORMAT = "chehra-identity-mesh-texture"
 IDENTITY_VERSION = 1
+MAX_CELL = 64  # texels per face side; saving and loading share this limit
 MAX_MANIFEST_BYTES = 64 * 1024
 MAX_IDENTITY_BYTES = 256 * 1024 * 1024  # a 2048 atlas in float64 is about 135 MB
 
@@ -50,9 +51,11 @@ class Atlas:
 
     @classmethod
     def for_faces(cls, n_faces: int, size: int) -> "Atlas":
-        cols = math.ceil(math.sqrt(n_faces))
+        cols = math.ceil(math.sqrt(max(n_faces, 1)))
         if n_faces < 1 or size // cols < 4:
             raise cal.CalibrationError(f"atlas size {size} is too small for {n_faces} faces")
+        if size // cols > MAX_CELL:
+            raise cal.CalibrationError(f"atlas size {size} gives over {MAX_CELL} texels per face; use a smaller atlas")
         return cls(n_faces, cols, size // cols)
 
     @property
@@ -243,6 +246,8 @@ def confidence_overlay(rgb_linear: np.ndarray, alpha: np.ndarray, confidence: np
 def save_identity(directory: Path, *, head_sha256: str, shape: np.ndarray, texture: Texture,
                   provenance: dict) -> Path:
     """Write identity.npz (no pickle) and identity.json, which pins the npz by SHA-256."""
+    if not 4 <= texture.atlas.cell <= MAX_CELL:
+        raise cal.CalibrationError(f"Atlas cell must be 4..{MAX_CELL} texels to be reloadable")
     directory.mkdir(parents=True, exist_ok=True)
     data = directory / "identity.npz"
     tmp = directory / "identity.npz.tmp"
@@ -288,15 +293,15 @@ def load_identity(directory: Path, asset: cal.ParametricHeadAsset, head_sha256: 
             color = cal.ensure_finite(z["color"], "color")
             conf = cal.ensure_finite(z["confidence"], "confidence")
             source, gains = z["source"], cal.ensure_finite(z["gains"], "gains")
-    except (ValueError, KeyError, OSError, zipfile.BadZipFile) as exc:
+    except (ValueError, TypeError, OverflowError, KeyError, OSError, zipfile.BadZipFile) as exc:
         raise cal.CalibrationError(f"Identity data is unreadable: {exc}") from exc
-    if n_faces != len(asset.faces) or cols != math.ceil(math.sqrt(max(n_faces, 1))) or not 4 <= cell <= 64:
+    if n_faces != len(asset.faces) or cols != math.ceil(math.sqrt(max(n_faces, 1))) or not 4 <= cell <= MAX_CELL:
         raise cal.CalibrationError("Identity atlas does not match the head")
     atlas = Atlas(n_faces, cols, cell)
     s = atlas.size
     if (shape.shape != (asset.shapedirs.shape[2],) or color.shape != (s, s, 3) or conf.shape != (s, s)
             or source.shape != (s, s) or source.dtype != np.uint8 or source.max() > SOURCE_GENUINE
-            or gains.ndim != 2 or gains.shape[1] != 3 or conf.min() < 0 or conf.max() > 1):
+            or gains.ndim != 2 or gains.shape[1] != 3 or conf.min() < 0 or conf.max() > 1 or color.min() < 0):
         raise cal.CalibrationError("Identity arrays do not match the head or the atlas")
     provenance = manifest.get("provenance")
     if not isinstance(provenance, dict):

@@ -224,6 +224,33 @@ class IdentityFileTests(unittest.TestCase):
         with self.assertRaisesRegex(cal.CalibrationError, "object"):
             tx.load_identity(self.dir, self.asset, "a" * 64)
 
+    def rewrite(self, **arrays):
+        """Replace arrays in the saved data and re-pin its hash, as a careful attacker would."""
+        import hashlib
+        with np.load(self.dir / "identity.npz", allow_pickle=False) as z:
+            data = {k: z[k] for k in z.files}
+        data.update(arrays)
+        with (self.dir / "identity.npz").open("wb") as f:
+            np.savez(f, **data)
+        manifest = json.loads((self.dir / "identity.json").read_text(encoding="utf-8"))
+        manifest["data_sha256"] = hashlib.sha256((self.dir / "identity.npz").read_bytes()).hexdigest()
+        (self.dir / "identity.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_non_finite_atlas_and_negative_color_are_clean_refusals(self):
+        for arrays in ({"atlas": np.array([np.inf, 1.0, 1.0])}, {"color": -np.ones_like(self.texture.color)}):
+            tx.save_identity(self.dir, head_sha256="a" * 64, shape=SHAPE, texture=self.texture, provenance={})
+            self.rewrite(**arrays)
+            with self.subTest(keys=list(arrays)), self.assertRaises(cal.CalibrationError):
+                tx.load_identity(self.dir, self.asset, "a" * 64)
+
+    def test_atlases_that_could_not_be_reloaded_are_never_written(self):
+        with self.assertRaisesRegex(cal.CalibrationError, "texels per face"):
+            tx.Atlas.for_faces(len(self.asset.faces), 1024)
+        wide = dataclasses.replace(self.texture, atlas=tx.Atlas(len(self.asset.faces), 14, 80))
+        with self.assertRaisesRegex(cal.CalibrationError, "reloadable"):
+            tx.save_identity(Path(self.tmp.name) / "wide", head_sha256="a" * 64, shape=SHAPE, texture=wide,
+                             provenance={})
+
     def test_identity_for_another_topology_is_refused(self):
         other = dataclasses.replace(self.asset, faces=self.asset.faces[:-2])
         with self.assertRaisesRegex(cal.CalibrationError, "atlas"):

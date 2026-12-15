@@ -19,6 +19,11 @@ dist/
 *.onnx
 *.task
 *.faceset3d
+# Saved identities hold a person's likeness (Stage 12)
+identity.npz
+identity.json
+*.npz.tmp
+*.json.tmp
 *.mp4
 *.mov
 *.jpg

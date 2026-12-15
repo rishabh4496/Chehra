@@ -16,10 +16,46 @@ import numpy as np
 import calibration as cal
 import evaluate_multiview as ev
 import texture as tx
-from model_security import VerificationError
+import re
+from model_security import VerificationError, bounded_read, unique_json
 
 COMPONENTS = (10, 6)  # fixed before any texture result: the 50x10 shape is implausible (Stage 10 and 11 evidence)
 MIN_CONFIDENCE = 0.3  # held-out pixels are scored only where training views saw the surface well
+
+
+REQUIRED_OPERATION = "persistent_texture_identity"
+
+
+def subject_authorization(config):
+    """The subject's own recorded authorization (docs/consent.md step 2), bound to the video hash.
+
+    It is still a file the operator supplies and cannot prove identity; it makes the scope explicit and refuses
+    owner-only declarations. Checked before any media is decoded."""
+    cfg = unique_json(bounded_read(config, 16384))
+    auth = cfg.get("subject_authorization")
+    if not isinstance(auth, dict):
+        raise ValueError("a recorded subject authorization is required for a persistent texture identity")
+    if auth.get("authorized_by") != "subject":
+        raise ValueError("the authorization must come from the depicted subject, not only the operator")
+    for key in ("subject_reference", "purpose"):
+        if not isinstance(auth.get(key), str) or not auth[key].strip():
+            raise ValueError(f"subject authorization needs a non-empty {key}")
+    if not isinstance(auth.get("date"), str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", auth["date"]):
+        raise ValueError("subject authorization needs a YYYY-MM-DD date")
+    ops = auth.get("permitted_operations")
+    if not isinstance(ops, list) or REQUIRED_OPERATION not in ops:
+        raise ValueError(f"subject authorization does not permit {REQUIRED_OPERATION}")
+    if auth.get("video_sha256") != cfg.get("video_sha256"):
+        raise ValueError("subject authorization is not bound to this video")
+    return auth
+
+
+def private_output(out):
+    """Images and identities hold a likeness: write them outside the repository or under its ignored .cache."""
+    resolved = out.resolve()
+    if resolved.is_relative_to(ROOT.resolve()) and not resolved.is_relative_to((ROOT / ".cache").resolve()):
+        raise ValueError("output must be outside the repository or under .cache")
+    return resolved
 
 
 def fusion_views(intr, fit, frames, train):
@@ -82,6 +118,8 @@ def save_png(path, rgb):
 
 
 def run(config, head, task, signature, signers, out):
+    out = private_output(out)
+    auth = subject_authorization(config)
     cfg, pin, full, frames, samples, train, held, intr = ev.prepare(config, head, task, signature, signers)
     asset = full.with_components(*COMPONENTS)
     out.mkdir(parents=True, exist_ok=True)
@@ -106,7 +144,7 @@ def run(config, head, task, signature, signers, out):
 
     tx.save_identity(out / "identity", head_sha256=head_sha, shape=fit.shape, texture=texture, provenance={
         "components": list(COMPONENTS), "train_sample_indices": [s[0] for s in train],
-        "genuine_views_only": True, "consent": "owner-confirmed local fitting and evaluation",
+        "genuine_views_only": True, "subject_reference": auth["subject_reference"], "authorization_date": auth["date"],
         "video_hash_record": "Retained in private local consent record"})
     shape2, texture2, _ = tx.load_identity(out / "identity", asset, head_sha)
     ext, expr = poses[0]
@@ -127,7 +165,7 @@ def run(config, head, task, signature, signers, out):
                          "data_sha256": json.loads((out / "identity/identity.json").read_text())["data_sha256"]},
             "private_output_sha256": outputs, "gaussian_avatar": "BLOCKED: PyTorch and gsplat not approved or installed",
             "head_sha256": head_sha, "task_sha256": pin["sha256"],
-            "consent": "owner-confirmed local fitting and evaluation"}
+            "consent": {"authorized_by": "subject", "date": auth["date"], "operations": auth["permitted_operations"]}}
 
 
 def main():
