@@ -156,6 +156,8 @@ class ParametricHeadAsset:
             raise CalibrationError("contour indices out of range")
         if self.faces.ndim != 2 or self.faces.shape[1] != 3:
             raise CalibrationError("faces must be (F, 3)")
+        if self.contour_indices.ndim != 1 or len(self.contour_indices) == 0:
+            raise CalibrationError("contour_indices must be a non-empty vector")
         if self.landmark_indices.ndim != 1 or len(self.landmark_indices) == 0:
             raise CalibrationError("landmark_indices must be a non-empty vector")
         a, b = self.iod_pair
@@ -204,9 +206,13 @@ def load_approved_flame_asset(
     target = asset_path or (Path(os.environ.get("CHEHRA_MODEL_DIR") or models.DEFAULT_DEST) / entry["filename"])
     if target.suffix.lower() == ".pkl":
         raise AssetBlockedError("Unsafe pickle (.pkl) is forbidden; convert the Chehra bundle with scripts/convert_chehra.py")
-    if regular_stat(target) is None:
+    try:
+        info = regular_stat(target)
+    except VerificationError as exc:
+        raise AssetBlockedError(f"Chehra head asset is not a plain regular file: {exc}") from exc
+    if info is None:
         raise AssetBlockedError(f"Missing verified Chehra head asset at {target}")
-    if regular_stat(target).st_size != entry["size"]:
+    if info.st_size != entry["size"]:
         raise AssetBlockedError("Chehra head file size differs from the signed registry")
     data = target.read_bytes()
     if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
@@ -429,6 +435,9 @@ def fit_multiview(
     n_views = len(observations)
     if n_views == 0 or len(init_extrinsics) != n_views:
         raise CalibrationError("Provide at least one view with matching initial extrinsics")
+    n_landmarks = len(asset.landmark_indices)
+    if any(len(o.landmarks_px) != n_landmarks for o in observations):
+        raise CalibrationError(f"Every view needs exactly {n_landmarks} landmarks, one per asset landmark")
 
     k_shape = asset.shapedirs.shape[2]
     k_expr = asset.exprdirs.shape[2]

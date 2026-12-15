@@ -93,5 +93,29 @@ class ComponentCountTests(unittest.TestCase):
                 asset.with_components(*bad)
 
 
+class ReviewTwoTests(unittest.TestCase):
+    def test_landmark_count_mismatch_and_empty_contour_are_clean_errors(self):
+        asset = base._make_synthetic_head_asset()
+        intr = cal.CameraIntrinsics(900.0, 900.0, 320.0, 240.0, 640, 480)
+        ext = base._look_at_extrinsics(0.0, 0.0, 0.55)
+        short = cal.ViewObservation(np.zeros((5, 2)), np.ones(5))
+        with self.assertRaisesRegex(cal.CalibrationError, "exactly"):
+            cal.fit_multiview(asset, [short], intr, [ext])
+        with self.assertRaises(cal.CalibrationError):
+            dataclasses.replace(asset, contour_indices=asset.contour_indices[:0])
+
+    def test_linked_asset_file_fails_as_asset_blocked(self):
+        import models
+        entry = {"id": "chehra-head", "filename": "f.safetensors", "size": 10, "sha256": "0" * 64}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as raw:
+            target = Path(raw) / "f.safetensors"
+            target.write_bytes(b"x" * 10)
+            import model_security
+            with mock.patch.object(models, "load", return_value={}), mock.patch.object(models, "pick", return_value=[entry]), \
+                    mock.patch.object(model_security, "regular_stat", side_effect=model_security.VerificationError("link")):
+                with self.assertRaises(cal.AssetBlockedError):
+                    cal.load_approved_flame_asset(asset_path=target, signature=Path("s"), allowed_signers=Path("a"))
+
+
 if __name__ == "__main__":
     unittest.main()

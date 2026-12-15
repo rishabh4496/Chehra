@@ -40,11 +40,17 @@
     "actual": "Claude Sonnet 5.5 (effort unverified)",
     "verdict": "CHANGES_REQUIRED",
     "record": "docs/stages/10/review.md",
-    "hardening_commit": "c30da448c1ef8774d63b8960fdeb8921dfa369a2"
+    "hardening_commit": "c30da448c1ef8774d63b8960fdeb8921dfa369a2",
+    "second_review": {
+      "actual": "fresh-context Claude subagent (same model family; not an outside reviewer)",
+      "verdict": "APPROVE WITH LIMITATIONS for code and asset tooling; stage gate NOT met",
+      "record": "docs/stages/10/review-2.md",
+      "reviewed_commit": "0e37eb9"
+    }
   },
   "validation": {
-    "calibration_tests_passed": 3,
-    "pinned_runtime_calibration_tests_passed": 3,
+    "calibration_tests_passed": 22,
+    "pinned_runtime_calibration_tests_passed": 22,
     "reference_tests_passed": 36,
     "project_tests_passed": 35,
     "project_tests_skipped": 1,
@@ -66,7 +72,8 @@
       "scheduler": 9,
       "charter": 9,
       "osv_findings": 0
-    }
+    },
+    "calibration_tests_skipped_without_bundle": 3
   },
   "published_baseline": "3334cfb6a9a2cc8656d0557800deb2159bfe7831"
 }

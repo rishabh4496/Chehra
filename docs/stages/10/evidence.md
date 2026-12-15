@@ -2,7 +2,7 @@
 
 Stage 10 was started from approved Stage 09 (`007b34a1491ce0290fc1da3dd8fddcd206f4a372`) by **Gemini 4 Hydrogen (High)** (playbook owner `Luna 6 XHigh` unavailable in this session) on branch `stage/10-camera-fitting` in worktree `G:\workspace\Chehra-stage10`. Implementation commit: `d21e0b2c14378314c526ad46dfaf0731e7a9e84a`.
 
-Status is **BLOCKED** pending external procurement and private real-view validation: `chehra-head` remains `quarantined` in [registry/models.json](../../../registry/models.json) (`sha256: null`, `size: null`, `"fallback": "None; Stage 10 is blocked until approved."`), and held-out real-view human photographs are outside Git.
+Status is **BLOCKED** pending external procurement and private real-view validation: `chehra-head` remains `quarantined` in [registry/models.json](../../../registry/models.json) (pinned to sha256 `3479d07e…`, 48,462,120 bytes, but not approved and not signed; see [chehra-head.md](chehra-head.md)), and held-out real-view human photographs are outside Git.
 
 ## What was built
 

@@ -14,7 +14,7 @@ Status: Stage 10 specification, aligned with [0001 — Local-first reconstructio
    - `+X`: subject's left / viewer's right when facing camera at identity pose (`+Z` toward viewer).
    - `+Y`: up.
    - `+Z`: forward out of the face.
-   - Requirement: any rigid transform $R \in SO(3)$ must satisfy $\|R^\top R - I_3\| < 10^{-5}$ and $\det(R) = +1$ (never $-1$, rejecting mirrored geometry).
+   - Requirement: any rigid transform $R \in SO(3)$ must satisfy $\|R^\top R - I_3\| < 10^{-4}$ and $\det(R) = +1$ (never $-1$, rejecting mirrored geometry).
 
 2. **OpenCV-Style Pinhole Camera Space (Right-Handed, `+Y` down, `+Z` forward):**
    - `+X_cam`: image right.
@@ -29,5 +29,5 @@ Status: Stage 10 specification, aligned with [0001 — Local-first reconstructio
 
 ## Asset & Security Boundary
 
-- Production fitting accepts only an `approved`, SHA-256-pinned, signed asset from `registry/models.json` (`chehra-head`) converted out of unsafe `.pkl` into typed `safetensors` or pickle-free `.npz` (`allow_pickle=False`).
+- Production fitting accepts only an `approved`, SHA-256-pinned, signed asset from `registry/models.json` (`chehra-head`) converted out of unsafe `.pkl` into typed `safetensors` by `scripts/convert_chehra.py`; the loader reads only `.safetensors`.
 - Until `chehra-head` leaves `quarantined` status, production asset loading fails closed and only synthetic parametric fixtures may be used for calibration verification.

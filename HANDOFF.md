@@ -11,3 +11,5 @@ Status **BLOCKED**. Do not advance to Stage 11.
 Independent review returned CHANGES REQUIRED ([review.md](docs/stages/10/review.md)). Reviewer hardening fixes are in `c30da448c1ef8774d63b8960fdeb8921dfa369a2`. Do not advance to Stage 11 until the FLAME asset is cleared, converted, signed and pinned and a held-out real-view reprojection is run.
 
 FLAME files supplied by the owner were audited and the Open pickle source is hash-pinned (still quarantined). See [flame-assets.md](docs/stages/10/flame-assets.md). Remaining: owner acceptance of the added restrictions, a landmark embedding, the final signed pin, real-view reprojection.
+
+Second independent review: [review-2.md](docs/stages/10/review-2.md) (BLOCKED; code approved with limitations). The `G:\workspace\Chehra-stage10` checkout is behind GitHub; pull before working.
