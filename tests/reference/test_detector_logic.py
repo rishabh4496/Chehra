@@ -129,7 +129,8 @@ class FakeMediaPipe:
             def detect(self, _image):
                 return types.SimpleNamespace(
                     face_landmarks=[FULL for _ in range(outer.faces)],
-                    facial_transformation_matrixes=[yaw_matrix(20)] * outer.faces)
+                    facial_transformation_matrixes=[yaw_matrix(20)] * outer.faces,
+                    face_blendshapes=[[types.SimpleNamespace(category_name="jawOpen", score=0.9)]] * outer.faces)
 
             def __enter__(self):
                 return self
@@ -181,13 +182,22 @@ class AnalyzeFlowTests(unittest.TestCase):
         detail = self.service.op_reference_detail(0, 0)
         self.assertEqual(detail["faces"][0]["yaw"], 20.0)
         self.assertTrue(detail["preview"].startswith("data:image/jpeg;base64,"))
+        self.assertEqual(detail["faces"][0]["pitch"], 0.0)
+        self.assertIn("Expression is not neutral: mouth open", detail["faces"][0]["warnings"])
+        self.assertEqual(len(report["plan"]["next"]), 6)  # nothing confirmed yet: five required views plus the tilt view
         confirmed = self.service.op_reference_review(0, face=0, same_subject=True)["reference"]
         self.assertEqual(confirmed["coverage"]["Right three-quarter"], 1)
+        plan = confirmed["plan"]
+        self.assertEqual(plan["observed_views"], 1)  # yaw 20 at level pitch: Right three-quarter
+        status = {item["view"]: item["status"] for item in plan["next"]}
+        self.assertNotIn("Right three-quarter", status)
+        self.assertEqual(status["Left three-quarter"], "inferred")
 
     def test_no_face_is_rejected_visibly(self):
         with fake_runtime(faces=0):
             item = self.service.op_reference_analyze(0)["reference"]["items"][0]
         self.assertEqual((item["state"], item["reason"]), ("rejected", "No distinct sample contains a face"))
+        self.assertIn("retake", item["advice"])
 
     def test_original_hash_unchanged_and_reanalysis_refused(self):
         with fake_runtime(faces=2):

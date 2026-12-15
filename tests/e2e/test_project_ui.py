@@ -158,6 +158,12 @@ class ProjectUiTests(unittest.TestCase):
                 submit.click()
                 page.get_by_text("File content does not match its extension.", exact=False).wait_for()
                 page.get_by_role("heading", name="Angle coverage").wait_for()
+                page.get_by_role("heading", name="Next views to capture").wait_for()
+                text = self.main_text(page)
+                self.assertIn("Replace this file with an unmodified, supported image or video", text)  # actionable reason
+                self.assertIn("Capture a real front view", text)
+                self.assertIn("Capture a real right profile view", text)
+                self.assertIn("Observed views: 0 of 5", text)
                 self.assertEqual(invalid.read_bytes(), b"this is not a png")
             finally:
                 browser.close()

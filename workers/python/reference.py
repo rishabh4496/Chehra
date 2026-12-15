@@ -11,6 +11,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+import capture
 import project as p
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,13 +20,10 @@ MAX_IMAGE_PIXELS = 24_000_000
 NEAR_DUPLICATE_BITS = 3  # shortcut: uncalibrated on real captures, tune with authorized fixtures
 VIDEO_EDGE = 256
 VIDEO_FRAMES = 12
-ANGLES = ("Left profile", "Left three-quarter", "Front", "Right three-quarter", "Right profile")
+ANGLES = ("Left profile", "Left three-quarter", "Front", "Right three-quarter", "Right profile")  # display order, left to right
 
 
-def angle(yaw):
-    if yaw is None:
-        return None
-    return ANGLES[0 if yaw <= -50 else 1 if yaw < -15 else 2 if yaw <= 15 else 3 if yaw < 50 else 4]
+angle = capture.yaw_bin
 
 
 def _save(project, data):
@@ -44,18 +42,30 @@ def summary(project):
     bins = dict.fromkeys(ANGLES, 0)
     if data and data["consent"]["project_id"] != project.status()["project_id"]:
         raise p.ProjectError("consent_required", "Reference consent belongs to another project.")
+    samples = []
     if data:
         for item in data["items"]:
             if item["state"] == "accepted":
                 for frame, face in item.get("selections", {}).items():
-                    label = angle(item["frames"][int(frame)]["faces"][face]["yaw"])
+                    seen = item["frames"][int(frame)]["faces"][face]
+                    samples.append((seen["yaw"], seen.get("pitch")))
+                    label = angle(seen["yaw"])
                     if label:
                         bins[label] += 1
     # Detailed candidate arrays are fetched one image or video frame at a time.
-    rows = [{**{k: item[k] for k in ("id", "name", "state", "reason")},
+    rows = [{**{k: item[k] for k in ("id", "name", "state", "reason")}, "advice": capture.advice(item["reason"]),
              "video": item.get("video", False)} for item in data["items"]] if data else []
     return {"consent": data["consent"] if data else None, "items": rows, "coverage": bins,
+            "plan": capture.plan(samples), "duplicates": _duplicates(data),
             "removable_imports": len(data.get("added_media", ())) if data else 0}
+
+
+def _duplicates(data):
+    """Repeated originals and repeated video frames the reviewer will not see as new coverage."""
+    if not data:
+        return 0
+    return sum(item["reason"] == "Duplicate original" for item in data["items"]) + sum(
+        frame.get("reason") == "Duplicate sampled frame" for item in data["items"] for frame in item.get("frames", ()))
 
 
 def ingest(project, source, subject, scope, confirmed):
@@ -233,34 +243,34 @@ def _dhash(image, np):
     return int("".join("1" if bit else "0" for bit in (gray[:, 1:] > gray[:, :-1]).ravel()), 2)
 
 
-def _face_item(landmarks, matrix, pixels, np):
+def _face_item(landmarks, matrix, pixels, np, blend=None):
     h, w = pixels.shape[:2]
     xy = [(point.x, point.y) for point in landmarks if math.isfinite(point.x) and math.isfinite(point.y)]
     if not xy:
-        return {"box": None, "yaw": None, "landmark_confidence": None, "reason": "No finite landmarks"}
-    left, right = sorted([max(0, min(w, int(v * w))) for v in (min(x for x, _ in xy), max(x for x, _ in xy))])
-    top, bottom = sorted([max(0, min(h, int(v * h))) for v in (min(y for _, y in xy), max(y for _, y in xy))])
+        return {"box": None, "yaw": None, "pitch": None, "landmark_confidence": None, "warnings": [],
+                "reason": "No finite landmarks", "advice": capture.advice("No finite landmarks")}
+    xs, ys = [x for x, _ in xy], [y for _, y in xy]
+    left, right = sorted([max(0, min(w, int(v * w))) for v in (min(xs), max(xs))])
+    top, bottom = sorted([max(0, min(h, int(v * h))) for v in (min(ys), max(ys))])
     crop = pixels[top:bottom, left:right].mean(axis=2)
-    reason = None
+    yaw, pitch = capture.pose(matrix, np)
+    reason, metrics = None, None
     if min(crop.shape) < 32:
         reason = "Face crop too small"
-    elif max(float((crop <= 16).mean()), float((crop >= 240).mean())) > 0.45:
-        reason = "Face is underexposed or overexposed"
     else:
-        lap = 4 * crop[1:-1, 1:-1] - crop[:-2, 1:-1] - crop[2:, 1:-1] - crop[1:-1, :-2] - crop[1:-1, 2:]
-        if float(lap.var()) < 18:
+        metrics = capture.measure(crop, np)
+        if min(xs) < -0.001 or max(xs) > 1.001 or min(ys) < -0.001 or max(ys) > 1.001:
+            reason = "Face is cut off by the image edge"
+        elif max(metrics["dark"], metrics["bright"]) > 0.45:
+            reason = "Face is underexposed or overexposed"
+        elif metrics["sharpness"] < 18:
             reason = "Face appears blurred"
-    yaw = None
-    if matrix is not None:
-        # Matrix rotates the canonical face in camera coordinates. This is a coarse yaw estimate.
-        r = np.asarray(matrix)[:3, :3]
-        if r.shape == (3, 3) and np.isfinite(r).all() and np.linalg.norm(r[:, 2]) > 0:
-            yaw = round(math.degrees(math.atan2(float(r[0, 2]), float(r[2, 2]))), 1)
     values = [point.presence for point in landmarks if getattr(point, "presence", None) is not None
               and math.isfinite(point.presence)]
-    return {"box": [left / w, top / h, right / w, bottom / h], "yaw": yaw,
+    reason = reason or ("Pose unavailable" if yaw is None else None)
+    return {"box": [left / w, top / h, right / w, bottom / h], "yaw": yaw, "pitch": pitch, "metrics": metrics,
             "landmark_confidence": round(sum(values) / len(values), 3) if values else None,
-            "reason": reason or ("Pose unavailable" if yaw is None else None)}
+            "reason": reason, "advice": capture.advice(reason), "warnings": capture.warnings(yaw, pitch, blend)}
 
 
 def analyze(project, item_id):
@@ -279,7 +289,7 @@ def analyze(project, item_id):
     seen = set()
     options = mp.tasks.vision.FaceLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_buffer=model), num_faces=5,
-        output_facial_transformation_matrixes=True)
+        output_facial_transformation_matrixes=True, output_face_blendshapes=True)
     detector_options = mp.tasks.vision.FaceDetectorOptions(
         base_options=mp.tasks.BaseOptions(model_asset_buffer=_detector_bytes(model)))
     try:
@@ -295,7 +305,9 @@ def analyze(project, item_id):
                 frame = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
                 result = engine.detect(frame)
                 matrices = result.facial_transformation_matrixes
-                faces = [_face_item(points, matrices[i] if i < len(matrices) else None, pixels, np)
+                blends = result.face_blendshapes
+                faces = [_face_item(points, matrices[i] if i < len(matrices) else None, pixels, np,
+                                    blends[i] if i < len(blends) else None)
                          for i, points in enumerate(result.face_landmarks)]
                 scores = _detection_scores(faces, detector.detect(frame).detections, image.width, image.height)
                 for face, score in zip(faces, scores):
@@ -328,7 +340,8 @@ def detail(project, item_id, frame=0):
     image.thumbnail((192, 192))
     preview = io.BytesIO()
     image.save(preview, format="JPEG", quality=65)
-    return {**item["frames"][frame], "frame_count": len(item["frames"]),
+    return {**item["frames"][frame], "advice": capture.advice(item["frames"][frame]["reason"]),
+            "frame_count": len(item["frames"]),
             "preview": "data:image/jpeg;base64," + base64.b64encode(preview.getvalue()).decode("ascii")}
 
 

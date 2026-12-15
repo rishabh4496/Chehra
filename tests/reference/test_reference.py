@@ -52,6 +52,9 @@ class ReferencesTests(unittest.TestCase):
         report = self.ingest(self.source)["reference"]
         self.assertEqual(report["consent"]["original_hashes"], [sha])
         self.assertEqual([row["state"] for row in report["items"]], ["ready", "rejected"])
+        self.assertEqual(report["duplicates"], 1)
+        self.assertIn("new angle", report["items"][1]["advice"])
+        self.assertEqual(report["plan"]["observed_views"], 0)
         self.assertEqual(hashlib.sha256(self.image.read_bytes()).hexdigest(), sha)
         self.assertEqual(self.service.project.verified_asset(sha).read_bytes(), self.image.read_bytes())
 

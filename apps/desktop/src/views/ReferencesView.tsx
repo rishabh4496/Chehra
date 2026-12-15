@@ -3,13 +3,17 @@ import { Button, Card } from "../components/Primitives";
 import { Field } from "./ProjectPanels";
 import { projectCall, type ProjectStatus } from "../project/api";
 
+type PlanItem = { view: string; status: string; kind: string; action: string; note: string | null };
+type Plan = { views: { view: string; count: number; status: string }[]; next: PlanItem[]; redundant: string[]; unmeasured: number };
 type ReferenceSet = {
   consent: { subject: string; date: string; original_hashes: string[] } | null;
   coverage: Record<string, number>;
   removable_imports: number;
-  items: { id: number; name: string; state: string; reason: string | null; video: boolean }[];
+  plan: Plan;
+  duplicates: number;
+  items: { id: number; name: string; state: string; reason: string | null; advice: string | null; video: boolean }[];
 };
-type Candidate = { box: number[] | null; yaw: number | null; reason: string | null; landmark_confidence: number | null; detection_confidence?: number | null };
+type Candidate = { box: number[] | null; yaw: number | null; pitch?: number | null; reason: string | null; advice?: string | null; warnings?: string[]; landmark_confidence: number | null; detection_confidence?: number | null };
 type Detail = { preview: string; frame_count: number; faces: Candidate[]; reason: string | null };
 type Update = { reference: ReferenceSet; project: ProjectStatus };
 
@@ -99,12 +103,28 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
               {Object.entries(data.coverage).map(([bin, count]) => <li key={bin}>{bin} · {count} accepted</li>)}
             </ul>
           </Card>
+          <Card title="Next views to capture" description="Real photos come first. A mirrored side is only an estimate and never counts as coverage.">
+            {data.plan.next.length === 0 ? <p role="status">All required views are covered.</p> : (
+              <ol className="stack-sm">
+                {data.plan.next.map((item) => (
+                  <li key={item.view}>
+                    <strong>{item.view}</strong> · {item.status === "inferred" ? "inferred, not observed" : item.kind === "optional" ? "optional" : "not captured"}. {item.action}
+                    {item.note ? ` ${item.note}` : ""}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p>Observed views: {data.plan.views.filter((v) => v.status === "observed").length} of {data.plan.views.length}.
+              {data.duplicates > 0 ? ` ${data.duplicates} repeated file or frame ignored.` : ""}
+              {data.plan.redundant.length > 0 ? ` Enough samples: ${data.plan.redundant.join(", ")}.` : ""}
+              {data.plan.unmeasured > 0 ? ` ${data.plan.unmeasured} accepted sample without a measured pitch is not counted.` : ""}</p>
+          </Card>
           <Card title="Reference review">
             <ul className="stack-sm">
               {data.items.map((item) => (
                 <li key={item.id}>
                   <div className="row-wrap">
-                    <strong>{item.name}</strong><span>{item.state}{item.reason ? ` · ${item.reason}` : ""}</span>
+                    <strong>{item.name}</strong><span>{item.state}{item.reason ? ` · ${item.reason}` : ""}{item.advice ? `. ${item.advice}` : ""}</span>
                     {item.state === "ready" && <Button disabled={busy} onClick={() => void run(async () => {
                       update(await projectCall<Update>("reference.analyze", { item_id: item.id }));
                     })}>Analyze</Button>}
@@ -139,8 +159,9 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
                   {selection.detail.faces.map((candidate, index) => (
                     <label key={index} className="field-label">
                       <input type="radio" name="reference-face" checked={face === index} disabled={Boolean(candidate.reason)}
-                      onChange={() => setFace(index)} /> Face {index + 1} · yaw {candidate.yaw ?? "unavailable"} · detection confidence {candidate.detection_confidence ?? "unavailable"} · landmark confidence {candidate.landmark_confidence ?? "unavailable"}
-                      {candidate.reason ? ` · ${candidate.reason}` : ""}
+                      onChange={() => setFace(index)} /> Face {index + 1} · yaw {candidate.yaw ?? "unavailable"} · pitch {candidate.pitch ?? "unavailable"} · detection confidence {candidate.detection_confidence ?? "unavailable"} · landmark confidence {candidate.landmark_confidence ?? "unavailable"}
+                      {candidate.reason ? ` · ${candidate.reason}. ${candidate.advice ?? ""}` : ""}
+                      {candidate.warnings?.length ? ` · Note: ${candidate.warnings.join("; ")}` : ""}
                     </label>
                   ))}
                 </fieldset>
