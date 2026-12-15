@@ -10,6 +10,7 @@
 | Research and sources | docs/research.md |
 | Worktree and token totals | [PROJECT_STATE.json](PROJECT_STATE.json), [HANDOFF.md](HANDOFF.md) |
 | Plugin activation and bootstrap checks | [SKILLS_LOCK.md](SKILLS_LOCK.md), [Stage 01 evidence](docs/stages/01/evidence.md) |
+| Model allowlist, licenses, SBOM, notices | [registry/models.json](registry/models.json), [Stage 02 audit](docs/stages/02/audit.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), `scripts/models.py` |
 | Charter approval and hardware | [Stage 00 review](docs/stages/00/review.md), [Stage 00 evidence](docs/stages/00/evidence.md) |
 | Full specification | Library ID in PROJECT_STATE.json, sections 1–12 |
 

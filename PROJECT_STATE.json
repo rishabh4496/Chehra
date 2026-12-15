@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "stage": "01",
+  "stage": "02",
   "status": "AWAITING_REVIEW",
-  "review": "APPROVED",
+  "review": "PENDING",
   "commit": null,
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -15,27 +15,41 @@
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
-  "next_stage": "02",
+  "next_stage": "03",
   "advance_allowed": false,
-  "review_record": "docs/stages/01/review.md",
+  "review_record": "docs/stages/02/review.md",
   "previous_stage": {
-    "stage": "00",
-    "commit": "b11aa3495eadd6dc5fdf38652b6bd493979644bd",
+    "stage": "01",
+    "commit": "02357307ea0f2d91b1816823b7642dc460192e22",
     "review": "APPROVED",
-    "review_record": "docs/stages/00/review.md",
-    "approval_record_commit": "f93072b"
+    "review_record": "docs/stages/01/review.md",
+    "closure": "Codex fallback approval (owner-authorized) plus owner instruction to start Stage 02 on 2026-12-15"
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Claude Sonnet 5.5 Stage 01 session",
+    "owner": "Claude Opus 5.5 Stage 02 session",
     "path": "G:\\pinokio\\api\\Chehra",
     "branch": "main"
   },
-  "evidence": "docs/stages/01/evidence.md",
+  "evidence": "docs/stages/02/evidence.md",
   "validation": {
-    "command": "python -m unittest discover -s tests/charter -v",
+    "commands": [
+      "python -m unittest discover -s tests/charter -v",
+      "python -m unittest discover -s tests/registry -v"
+    ],
     "charter_tests_passed": 9,
-    "exit_code": 0,
-    "fresh_agent_resume": "PASSED"
+    "registry_tests_passed": 13,
+    "exit_code": 0
+  },
+  "registry": {
+    "path": "registry/models.json",
+    "approved": 3,
+    "quarantined": 3,
+    "rejected": 9
+  },
+  "reviewer": {
+    "preferred": "Luna 6 XHigh",
+    "actual": null,
+    "verdict": null
   }
 }

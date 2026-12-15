@@ -30,3 +30,6 @@ fixtures/authorized/
 private/
 cache/
 exports/
+
+# Local download cache (model bytes never enter Git)
+.cache/

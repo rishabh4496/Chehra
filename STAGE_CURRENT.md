@@ -1,13 +1,13 @@
-# Stage 01 - Agent bootstrap and context budget
+# Stage 02 - License and model registry
 
-Status **AWAITING_REVIEW**. The independent Codex review of the bootstrap contents is approved under the project owner's fallback authorization. The Git index block cleared; Stage 00 approval is committed as `f93072b` and this stage is committed separately. Stop here for formal reviewer signoff.
+Status **AWAITING_REVIEW**. Preferred independent reviewer: Luna 6 XHigh. The Codex fallback is authorized if Luna is unavailable. Stage 03 needs Stage 02 approval.
 
 ## Scope
 
-- Maintain AGENTS.md, this stage brief, PROJECT_STATE.json, CONTEXT_INDEX.md, HANDOFF.md and SKILLS_LOCK.md.
-- Retrieve context by stage and record worktree ownership and actual token usage when exposed.
-- Verify Ponytail activation with a harmless task and have a fresh agent resume using the compact files.
+- Audit every section 3 artifact: weights license, training-data terms, notices, transitive dependencies, CUDA and codec redistribution. See [audit.md](docs/stages/02/audit.md).
+- Keep the machine-readable allowlist in [registry/models.json](registry/models.json): source URL, revision, SHA-256, size, license evidence, format, backend and fallback. Reject unknown and non-commercial assets.
+- Use `scripts/models.py` to download with resume, install atomically, import offline, and check checksums and disk space. It also generates [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `registry/sbom.cdx.json`.
 
-Run `python -m unittest discover -s tests/charter -v`. Preserve the Stage 00 approval and its evidence in a separate commit, then commit this stage and stop for independent review.
+Run `python -m unittest discover -s tests/charter -v` and `python -m unittest discover -s tests/registry -v`.
 
-Stage 00 approval is recorded in [review.md](docs/stages/00/review.md). Stage 02 requires Stage 01 approval. Application scaffolding and asset procurement are outside this stage.
+Stage 01 closed APPROVED at `0235730` ([review](docs/stages/01/review.md)). Signed manifests and hardened installation belong to Stage 03. Dependency lockfiles belong to Stage 04.

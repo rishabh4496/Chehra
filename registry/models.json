@@ -1,0 +1,371 @@
+{
+  "registry_version": "2026-12-15.1",
+  "policy": "Only status approved may be downloaded or imported. Approval needs an explicit permissive weight license from the rights holder, no known third-party noncommercial or research-only training data, and exact SHA-256 and size of upstream bytes. Audit in docs/stages/02/audit.md. Not legal advice.",
+  "artifacts": [
+    {
+      "id": "mediapipe-face-landmarker",
+      "name": "MediaPipe Face Landmarker (BlazeFace short range, Face Mesh V2, Blendshape V2)",
+      "kind": "model",
+      "status": "approved",
+      "reason": "All three bundled model cards state Apache License 2.0; data captured by Google; hash verified against GCS MD5.",
+      "supplier": "Google",
+      "source_url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+      "revision": "float16/1, GCS generation 1683136941916318",
+      "filename": "face_landmarker.task",
+      "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+      "size": 3758596,
+      "license": {
+        "spdx": "Apache-2.0",
+        "evidence": [
+          "https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf",
+          "https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Blendshape%20V2.pdf",
+          "https://storage.googleapis.com/mediapipe-assets/MediaPipe%20BlazeFace%20Model%20Card%20(Short%20Range).pdf",
+          "https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE"
+        ]
+      },
+      "data_terms": "Google-captured smartphone and lab data; sources not itemised in model cards. Cards list surveillance and identity recognition as out of scope.",
+      "format": "MediaPipe Tasks bundle (TFLite FP16)",
+      "backend": "MediaPipe Tasks (CPU or GPU delegate)",
+      "fallback": "None automatic; face tracking is required. Report the missing asset and stop.",
+      "attribution": "Copyright Google LLC. Licensed under the Apache License, Version 2.0."
+    },
+    {
+      "id": "mediapipe-hand-landmarker",
+      "name": "MediaPipe Hand Landmarker (palm detection, hand landmarks full)",
+      "kind": "model",
+      "status": "approved",
+      "reason": "Model card states Apache License 2.0; data captured or rendered by Google; hash verified against GCS MD5.",
+      "supplier": "Google",
+      "source_url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+      "revision": "float16/1, GCS generation 1682480004222387",
+      "filename": "hand_landmarker.task",
+      "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+      "size": 7819105,
+      "license": {
+        "spdx": "Apache-2.0",
+        "evidence": [
+          "https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Hand%20Tracking%20(Lite_Full)%20with%20Fairness%20Oct%202021.pdf",
+          "https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE"
+        ]
+      },
+      "data_terms": "About 30K real images plus rendered synthetic hands; sources not itemised. Card says trained on limited datasets and meant for experimental usage.",
+      "format": "MediaPipe Tasks bundle (TFLite FP16)",
+      "backend": "MediaPipe Tasks (CPU or GPU delegate)",
+      "fallback": "Contact cues disabled; scene stages continue without hand landmarks and say so.",
+      "attribution": "Copyright Google LLC. Licensed under the Apache License, Version 2.0."
+    },
+    {
+      "id": "sam2.1-hiera-small",
+      "name": "SAM 2.1 Hiera Small checkpoint",
+      "kind": "model",
+      "status": "approved",
+      "reason": "Upstream README states SAM 2 model checkpoints are licensed under Apache 2.0; SA-V data is CC BY 4.0 from the same licensor.",
+      "supplier": "Meta Platforms",
+      "source_url": "https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_small.pt",
+      "revision": "092824 release; code facebookresearch/sam2@2b90b9f5ceec907a1c18123530e92e794ad901a4",
+      "filename": "sam2.1_hiera_small.pt",
+      "sha256": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38",
+      "size": 184416285,
+      "license": {
+        "spdx": "Apache-2.0",
+        "evidence": [
+          "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/README.md#license",
+          "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/LICENSE",
+          "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/sav_dataset/README.md"
+        ]
+      },
+      "data_terms": "README names SA-V (CC BY 4.0). Full SAM 2.1 training mix not stated upstream.",
+      "format": "PyTorch pickle checkpoint (.pt); load with weights_only, config sam2.1_hiera_s.yaml from the pinned sam2 package",
+      "backend": "PyTorch via sam2 package (CUDA or CPU)",
+      "fallback": "Manual masks and guided alpha refinement; SAM 2.1 Tiny once audited.",
+      "attribution": "Copyright Meta Platforms, Inc. and affiliates. Licensed under the Apache License, Version 2.0."
+    },
+    {
+      "id": "flame-2023-open",
+      "name": "FLAME 2023 Open (flame2023_Open.pkl)",
+      "kind": "model",
+      "status": "quarantined",
+      "reason": "CC BY 4.0 plus provider use restrictions (no pornographic, fake, libelous, misleading or defamatory content). Download needs a personal account, so bytes and hash are unverified. Needs legal review of the added restrictions and owner-performed download before approval.",
+      "supplier": "Max Planck Institute for Intelligent Systems",
+      "source_url": "https://flame.is.tuebingen.mpg.de/",
+      "revision": null,
+      "filename": "flame2023_Open.pkl",
+      "sha256": null,
+      "size": null,
+      "license": {
+        "spdx": "CC-BY-4.0",
+        "evidence": ["https://flame.is.tuebingen.mpg.de/modellicense.html"]
+      },
+      "data_terms": "Academic FLAME 2017-2023 variants are noncommercial and excluded. Citation of the FLAME paper required.",
+      "format": "Python pickle (unsafe to unpickle; convert in a sandbox)",
+      "backend": "Geometry fitting (Stage 10)",
+      "fallback": "None; Stage 10 is blocked until approved.",
+      "attribution": "Li, Bolkart, Black, Li, Romero. Learning a model of facial shape and expression from 4D scans. ACM TOG 2017."
+    },
+    {
+      "id": "depth-anything-v2-small",
+      "name": "Depth Anything V2 Small (Hugging Face)",
+      "kind": "model",
+      "status": "quarantined",
+      "reason": "Weights are Apache-2.0, but the teacher was trained on third-party synthetic sets (Hypersim, Virtual KITTI 2, IRS, TartanAir, BlendedMVS) whose terms were not verified here. Legal review needed.",
+      "supplier": "HKU and TikTok",
+      "source_url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf/resolve/5426e4f0f36572d16453bbda7a8389317b1bef99/model.safetensors",
+      "revision": "5426e4f0f36572d16453bbda7a8389317b1bef99",
+      "filename": "depth_anything_v2_small.safetensors",
+      "sha256": "3152477ce0d8d6978d76b995120de97cb5b928701fd0f817769f59e249a16b70",
+      "size": 99173660,
+      "license": {
+        "spdx": "Apache-2.0",
+        "evidence": [
+          "https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf",
+          "https://github.com/DepthAnything/Depth-Anything-V2#license",
+          "https://arxiv.org/abs/2406.09414"
+        ]
+      },
+      "data_terms": "Base, Large and Giant are CC BY-NC 4.0 and excluded. Student distilled on pseudo-labelled public images.",
+      "format": "safetensors",
+      "backend": "Transformers or ONNX Runtime",
+      "fallback": "Calibrated multi-view geometry without monocular depth prior.",
+      "attribution": "Yang et al. Depth Anything V2. 2024."
+    },
+    {
+      "id": "raft-small-c-t-v2",
+      "name": "Torchvision RAFT small C_T_V2",
+      "kind": "model",
+      "status": "rejected",
+      "reason": "No weight license stated; trained on FlyingChairs and FlyingThings3D, whose terms say research only and prohibit commercial use.",
+      "supplier": "PyTorch (torchvision)",
+      "source_url": "https://download.pytorch.org/models/raft_small_C_T_V2-01064c6d.pth",
+      "revision": null,
+      "filename": "raft_small_C_T_V2-01064c6d.pth",
+      "sha256": null,
+      "size": 4006189,
+      "license": {
+        "spdx": null,
+        "evidence": [
+          "https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.optical_flow.raft_small.html",
+          "https://lmb.informatik.uni-freiburg.de/resources/datasets/FlyingChairs.en.html",
+          "https://lmb.informatik.uni-freiburg.de/resources/datasets/SceneFlowDatasets.en.html"
+        ]
+      },
+      "data_terms": "FlyingChairs and SceneFlow: research purposes only, commercial use prohibited.",
+      "format": "PyTorch checkpoint",
+      "backend": "torchvision",
+      "fallback": "OpenCV DIS or Farneback optical flow (no weights).",
+      "attribution": null
+    },
+    {
+      "id": "raft-large-c-t-skht-v2",
+      "name": "Torchvision RAFT large C_T_SKHT_V2",
+      "kind": "model",
+      "status": "rejected",
+      "reason": "No weight license stated; trained on research-only FlyingChairs and FlyingThings3D, fine-tuned with Sintel, KITTI and HD1K.",
+      "supplier": "PyTorch (torchvision)",
+      "source_url": "https://download.pytorch.org/models/raft_large_C_T_SKHT_V2-ff5fadd5.pth",
+      "revision": null,
+      "filename": "raft_large_C_T_SKHT_V2-ff5fadd5.pth",
+      "sha256": null,
+      "size": 21106607,
+      "license": {
+        "spdx": null,
+        "evidence": [
+          "https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.optical_flow.raft_large.html",
+          "https://lmb.informatik.uni-freiburg.de/resources/datasets/FlyingChairs.en.html"
+        ]
+      },
+      "data_terms": "Research-only synthetic pretraining plus benchmark fine-tuning sets.",
+      "format": "PyTorch checkpoint",
+      "backend": "torchvision",
+      "fallback": "OpenCV DIS or Farneback optical flow (no weights).",
+      "attribution": null
+    },
+    {
+      "id": "birefnet-dis",
+      "name": "BiRefNet (DIS weights, Hugging Face)",
+      "kind": "model",
+      "status": "quarantined",
+      "reason": "Weights are MIT, but trained on DIS-TR from DIS5K, whose terms-of-use PDF could not be read. Legal review needed.",
+      "supplier": "Zheng Peng",
+      "source_url": "https://huggingface.co/ZhengPeng7/BiRefNet/resolve/e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4/model.safetensors",
+      "revision": "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4",
+      "filename": "birefnet_dis.safetensors",
+      "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+      "size": 444473596,
+      "license": {
+        "spdx": "MIT",
+        "evidence": [
+          "https://huggingface.co/ZhengPeng7/BiRefNet",
+          "https://github.com/xuebinqin/DIS/blob/main/DIS5K-Dataset-Terms-of-Use.pdf"
+        ]
+      },
+      "data_terms": "DIS5K terms unverified. Remote-code repository (birefnet.py) also needs review before loading.",
+      "format": "safetensors plus remote Python model code",
+      "backend": "PyTorch",
+      "fallback": "Guided-filter alpha refinement.",
+      "attribution": "Zheng et al. Bilateral Reference for High-Resolution Dichotomous Image Segmentation. 2024."
+    },
+    {
+      "id": "cotracker3",
+      "name": "CoTracker3 checkpoints",
+      "kind": "model",
+      "status": "rejected",
+      "reason": "Repository LICENSE.md is CC BY-NC 4.0; no separate permissive checkpoint license found.",
+      "supplier": "Meta Platforms",
+      "source_url": "https://huggingface.co/facebook/cotracker3",
+      "revision": null,
+      "filename": null,
+      "sha256": null,
+      "size": null,
+      "license": {
+        "spdx": "CC-BY-NC-4.0",
+        "evidence": ["https://github.com/facebookresearch/co-tracker/blob/82e02e8029753ad4ef13cf06be7f4fc5facdda4d/LICENSE.md"]
+      },
+      "data_terms": "Kubric synthetic plus pseudo-labelled real video.",
+      "format": "PyTorch checkpoint",
+      "backend": "PyTorch",
+      "fallback": "Optical flow and feature tracks.",
+      "attribution": null
+    },
+    {
+      "id": "vggt-1b",
+      "name": "VGGT-1B (original checkpoint)",
+      "kind": "model",
+      "status": "rejected",
+      "reason": "Upstream README states the original checkpoint remains non-commercial.",
+      "supplier": "Meta Platforms",
+      "source_url": "https://huggingface.co/facebook/VGGT-1B",
+      "revision": null,
+      "filename": null,
+      "sha256": null,
+      "size": null,
+      "license": {
+        "spdx": "CC-BY-NC-4.0",
+        "evidence": ["https://github.com/facebookresearch/vggt/blob/a288dd0f14786c93483e45524328726ab7b1b4ce/README.md"]
+      },
+      "data_terms": "Training data not stated upstream.",
+      "format": "PyTorch checkpoint",
+      "backend": "PyTorch",
+      "fallback": "Calibrated multi-view optimisation.",
+      "attribution": null
+    },
+    {
+      "id": "vggt-1b-commercial",
+      "name": "VGGT-1B-Commercial",
+      "kind": "model",
+      "status": "rejected",
+      "reason": "Custom VGGT License with acceptable-use policy, military exclusion, indemnity and gated per-user access; not redistributable in the free distribution.",
+      "supplier": "Meta Platforms",
+      "source_url": "https://huggingface.co/facebook/VGGT-1B-Commercial",
+      "revision": null,
+      "filename": null,
+      "sha256": null,
+      "size": null,
+      "license": {
+        "spdx": "LicenseRef-VGGT-License-v1",
+        "evidence": [
+          "https://github.com/facebookresearch/vggt/blob/a288dd0f14786c93483e45524328726ab7b1b4ce/LICENSE.txt",
+          "https://huggingface.co/facebook/VGGT-1B-Commercial"
+        ]
+      },
+      "data_terms": "Training data not stated upstream.",
+      "format": "PyTorch checkpoint",
+      "backend": "PyTorch",
+      "fallback": "Calibrated multi-view optimisation.",
+      "attribution": null
+    },
+    {
+      "id": "adaface",
+      "name": "AdaFace pretrained models",
+      "kind": "model",
+      "status": "rejected",
+      "reason": "LICENSE says pretrained models are free for non-commercial research; commercial use needs a Michigan State University license. Trained on face-recognition datasets (MS1MV2, WebFace).",
+      "supplier": "Michigan State University",
+      "source_url": "https://github.com/mk-minchul/AdaFace",
+      "revision": null,
+      "filename": null,
+      "sha256": null,
+      "size": null,
+      "license": {
+        "spdx": "LicenseRef-AdaFace-NonCommercial",
+        "evidence": ["https://github.com/mk-minchul/AdaFace/blob/master/LICENSE"]
+      },
+      "data_terms": "CASIA-WebFace, VGGFace2, MS1MV2/3, WebFace4M/12M.",
+      "format": "PyTorch checkpoint",
+      "backend": "PyTorch",
+      "fallback": "Consented human review plus geometry and texture consistency.",
+      "attribution": null
+    },
+    {
+      "id": "realesrgan-x4plus",
+      "name": "Real-ESRGAN x4plus",
+      "kind": "model",
+      "status": "rejected",
+      "reason": "Code is BSD-3-Clause but no weight license is stated; training pipeline uses DIV2K (academic research only).",
+      "supplier": "Xintao Wang",
+      "source_url": "https://github.com/xinntao/Real-ESRGAN/releases",
+      "revision": null,
+      "filename": null,
+      "sha256": null,
+      "size": null,
+      "license": {
+        "spdx": null,
+        "evidence": [
+          "https://github.com/xinntao/Real-ESRGAN/blob/master/docs/Training.md",
+          "https://data.vision.ee.ethz.ch/cvl/DIV2K/"
+        ]
+      },
+      "data_terms": "DF2K (DIV2K, Flickr2K) and OST.",
+      "format": "PyTorch checkpoint",
+      "backend": "PyTorch",
+      "fallback": "Super-resolution off (default); no identity-altering upscaling.",
+      "attribution": null
+    },
+    {
+      "id": "groundingdino-swint-ogc",
+      "name": "Grounding DINO SwinT OGC",
+      "kind": "model",
+      "status": "rejected",
+      "reason": "Code is Apache-2.0 but no checkpoint license is stated; training data (O365, GoldG, Cap4M) terms unknown.",
+      "supplier": "IDEA Research",
+      "source_url": "https://github.com/IDEA-Research/GroundingDINO",
+      "revision": null,
+      "filename": null,
+      "sha256": null,
+      "size": null,
+      "license": {
+        "spdx": null,
+        "evidence": ["https://github.com/IDEA-Research/GroundingDINO#checkpoints"]
+      },
+      "data_terms": "O365, GoldG, Cap4M.",
+      "format": "PyTorch checkpoint",
+      "backend": "PyTorch",
+      "fallback": "SAM 2.1 with manual point or box prompts.",
+      "attribution": null
+    },
+    {
+      "id": "vitmatte",
+      "name": "ViTMatte S and B",
+      "kind": "model",
+      "status": "rejected",
+      "reason": "Code is MIT but no checkpoint license is stated; trained on the Adobe Image Matting dataset, available only by request to Adobe.",
+      "supplier": "HUST Vision Lab",
+      "source_url": "https://github.com/hustvl/ViTMatte",
+      "revision": null,
+      "filename": null,
+      "sha256": null,
+      "size": null,
+      "license": {
+        "spdx": null,
+        "evidence": [
+          "https://github.com/hustvl/ViTMatte/blob/main/docs/train.md",
+          "https://sites.google.com/view/deepimagematting"
+        ]
+      },
+      "data_terms": "Adobe Image Matting (Composition-1k) and COCO.",
+      "format": "PyTorch checkpoint",
+      "backend": "PyTorch",
+      "fallback": "Guided-filter alpha refinement.",
+      "attribution": null
+    }
+  ]
+}

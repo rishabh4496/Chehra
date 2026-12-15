@@ -21,3 +21,7 @@ Stage 02 must identify exact artifacts, revisions, SHA-256, size, source, format
 Audit FFmpeg configuration, GPL/LGPL obligations, codec patent exposure, CUDA and SDK redistribution separately. The locally detected FFmpeg build includes GPL and version 3 flags. It is not approved for bundling. Drivers and proprietary SDKs are not bundled without rights.
 
 Stage 02 produces the allowlist, notices and SBOM. Stage 03 adds signed manifests and hardened installation. Stage 36 qualifies distribution. Obtain qualified legal review where terms are unclear.
+
+## Stage 02 outcome
+
+Status proposed, pending independent Stage 02 review. The approved set is MediaPipe Face Landmarker, MediaPipe Hand Landmarker and SAM 2.1 Hiera Small. FLAME 2023 Open, Depth Anything V2 Small and BiRefNet are quarantined pending legal review. RAFT, CoTracker3, VGGT, AdaFace, Real-ESRGAN, Grounding DINO and ViTMatte are rejected. The decision rule and the per-artifact basis are in [the Stage 02 audit](../stages/02/audit.md). The machine-readable allowlist is [registry/models.json](../../registry/models.json). Only `approved` entries can be installed or imported with `scripts/models.py`.

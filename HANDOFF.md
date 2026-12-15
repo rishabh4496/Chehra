@@ -1,9 +1,20 @@
-# Stage 01 handoff
+# Stage 02 handoff
 
-**AWAITING_REVIEW.** The earlier `.git/index.lock` block no longer reproduces: staging and committing succeeded (exit 0). The [Stage 01 review](docs/stages/01/review.md) approved the bootstrap contents under the project owner's Codex fallback. Formal reviewer signoff is the only gate left. Do not start Stage 02 before it.
+**AWAITING_REVIEW.** Preferred reviewer: Luna 6 XHigh. The owner authorized the Codex fallback if Luna is unavailable. Don't start Stage 03 before approval.
 
-- Owner and worktree — Claude Sonnet 5.5 Stage 01 session (took over from the Codex session), `G:\pinokio\api\Chehra`, branch `main`, verified with `git worktree list --porcelain` (one worktree). Reviewers needing to write use a separate checkout.
-- Commits — Stage 00 approval and evidence: `f93072b`, on top of charter `b11aa34`. Stage 01 bootstrap: the next commit on `main`, subject "Complete Stage 01 agent bootstrap and context budget" (`git log --grep "Stage 01"`). The state file keeps `commit: null` because a commit cannot contain its own hash; fill it at signoff.
-- Verification — Nine charter tests pass. Run `python -m unittest discover -s tests/charter -v` to repeat. A fresh agent resumed from the compact files without the master playbook. See [evidence.md](docs/stages/01/evidence.md).
-- Not verified — Automatic Ponytail hook dispatch in the live Codex CLI. Session token totals (`null`, not estimated).
-- Next action — Reviewer records formal signoff and the stage commit hash in PROJECT_STATE.json, then sets `advance_allowed`. Stage 02 requires that.
+- **Owner and worktree:** Claude Opus 5.5 Stage 02 session, `G:\pinokio\api\Chehra`, branch `main`. Verified with `git worktree list --porcelain` (one worktree). Reviewers who need to write use a separate checkout.
+- **Prerequisite:** Stage 01 closed APPROVED at `02357307ea0f2d91b1816823b7642dc460192e22` on the owner's instruction to begin Stage 02.
+- **Decisions:**
+  - Approved: MediaPipe Face and Hand Landmarker, SAM 2.1 Hiera Small.
+  - Quarantined: FLAME 2023 Open, Depth Anything V2 Small, BiRefNet.
+  - Rejected: RAFT x2, CoTracker3, VGGT x2, AdaFace, Real-ESRGAN, Grounding DINO, ViTMatte.
+  - Basis: [audit.md](docs/stages/02/audit.md). Allowlist: [registry/models.json](registry/models.json).
+- **Changed symbols:** `scripts/models.py` (`validate`, `load`, `pick`, `install`, `import_file`, `sbom`, `notices`, CLI `install|import|check|sbom|notices`), `tests/registry/test_models.py`.
+- **Generated files:** [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), `registry/sbom.cdx.json` and `LICENSES/Apache-2.0.txt`.
+- **Verification:** see [evidence.md](docs/stages/02/evidence.md).
+- **Open risks:**
+  - Stage 10 is blocked until FLAME is approved. That needs an owner download and legal review.
+  - The transitive library SBOM waits for the Stage 04 lockfile.
+  - FFmpeg must not be bundled.
+  - The SAM checkpoint is a pickle and must be loaded with `weights_only=True`.
+- **Next action:** independent review. The reviewer records the verdict in `docs/stages/02/review.md` and updates PROJECT_STATE.json.
