@@ -426,4 +426,6 @@ def render_appearance(
         "depth": np.where(hit, depth, 0.0),
         "confidence": conf,
         "seam": np.where(hit, appearance.regions.seam_faces[np.maximum(face_id, 0)], False),
+        "face_id": face_id,
+        "bary": bary,
     }
