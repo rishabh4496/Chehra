@@ -12,10 +12,12 @@ Owner Sol 6.2 High on `stage/03-supply-chain` in `G:\workspace\Chehra-stage03`. 
 | `git diff --check` and staged diff check | 0 | Whitespace validation passed. |
 | `Get-Command syft,osv-scanner` | Not found | Both commands absent. Official GitHub release API probe returned curl 6. No scanner results claimed. |
 
+Git staging, staged diff check and the implementation commit exited 0. Implementation commit `9e724c5f7844bf0ca70ae1f8eaceb685fa5eaab5` is on the local Stage 03 branch.
+
 Changed code in `scripts/models.py` and `scripts/model_security.py`. Added and extended `tests/registry/test_security.py` and `tests/registry/test_models.py`. Updated the README, stage state, context index, handoff, tool lock and this stage's audit and evidence. The model registry, notices and model SBOM stayed byte-for-byte at Stage 02.
 
 Session input/output totals were not exposed. State records null. OpenSSH and Python were observed as host dependencies. Their executable SHA-256 values on this host were respectively `f9e71e6c78e8281770cef18526f549c7ebf37fd49bd035d3593893c4a96574b3` and `d4e19e9a33268fb0ce575a24ab2d4b85972524f1933df008a6befc14dce19fbd`. These hashes are observations, not release pins.
 
 Remaining limits are in the [audit](audit.md). No live network install was exercised in this stage. The loopback fixtures checked the online entry point. No production key, signature or scanner output was generated.
 
-To roll back, revert the Stage 03 commit on the isolated branch. Keep production installation disabled if rolling back restores the unsigned installer. Installed model files, quarantined payloads and partials are local data. Remove selected files only after confirming no installer process is active.
+To roll back, revert the handoff commit followed by the implementation commit on the isolated branch. Keep production installation disabled if rolling back restores the unsigned installer. Installed model files, quarantined payloads and partials are local data. Remove selected files only after confirming no installer process is active.
