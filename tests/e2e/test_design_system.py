@@ -18,16 +18,17 @@ REGISTRY = json.loads((ROOT / "registry" / "models.json").read_text(encoding="ut
 SAMPLE_MARKERS = ("Consent Verified", "Authorized Rig", "job-104", "Frame 120", "Frame 0214", "Dual-Person")
 
 EXPECTED_VIEWS = [
+    ("Alt+m", "Make a Video"),
     ("Alt+1", "Project Dashboard"),
     ("Alt+2", "Identity Library"),
     ("Alt+3", "Faceset Studio"),
     ("Alt+4", "3D Viewport"),
-    ("Alt+5", "Timeline"),
+    ("Alt+5", "Preview"),
     ("Alt+6", "Masks & Protection"),
     ("Alt+7", "Model Manager"),
     ("Alt+8", "Jobs & Queue"),
     ("Alt+9", "Diagnostics"),
-    ("Alt+0", "Export"),
+    ("Alt+0", "Render"),
     ("Alt+s", "Settings"),
     ("Alt+c", "Component Catalog"),
 ]
@@ -227,17 +228,25 @@ class DesignSystemE2ETests(unittest.TestCase):
 
             page.goto(self.base_url, wait_until="networkidle")
 
-            # 1. Fresh launch must be empty (no auto-reopened project)
-            self.assertIn("No project open", page.locator("main").inner_text())
+            # 1. Fresh launch opens the step-by-step guide with no auto-reopened project
             self.assertIn("No Project Open", page.locator("header.topbar").inner_text())
+            main_text = page.locator("main").inner_text()
+            self.assertIn("Step 1: Project", main_text)
+            self.assertIn("Create or open a project first.", main_text)
 
-            # Screen-reader / ARIA tree structure verification
+            # Screen-reader / ARIA tree structure verification (developer inspector starts closed)
             aria_tree = page.locator("body").aria_snapshot()
-            for expected_role in ("banner:", "navigation \"Workspace navigation\":", "main:", "complementary \"Session Inspector\":"):
+            for expected_role in ("banner:", "navigation \"Workspace navigation\":", "main:", "navigation \"Progress\":"):
                 self.assertIn(expected_role, aria_tree, f"Missing ARIA landmark {expected_role} in:\n{aria_tree}")
-            self.assertIn("heading \"Project Dashboard\" [level=1]", aria_tree)
+            self.assertIn("heading \"Make a Video\" [level=1]", aria_tree)
+            self.assertNotIn("complementary \"Session Inspector\"", aria_tree)
+            page.keyboard.press("Alt+i")
+            self.assertIn("complementary \"Session Inspector\":", page.locator("body").aria_snapshot())
+            page.keyboard.press("Alt+i")
 
             # Screenshot 1: 1280x720 Dark Dashboard
+            page.keyboard.press("Alt+1")
+            self.assertIn("No project open", page.locator("main").inner_text())
             page.screenshot(path=str(SCREENSHOT_DIR / "dashboard-dark-1280x720.png"))
 
             # 2. Verify keyboard focus visibility + Command Palette + Shortcuts modal
@@ -291,7 +300,7 @@ class DesignSystemE2ETests(unittest.TestCase):
             for shortcut, heading in (
                 ("Alt+2", "Identity Library"),
                 ("Alt+3", "Faceset Studio"),
-                ("Alt+5", "Timeline"),
+                ("Alt+5", "Preview"),
                 ("Alt+6", "Masks & Protection"),
                 ("Alt+8", "Jobs & Queue"),
             ):
@@ -321,7 +330,7 @@ class DesignSystemE2ETests(unittest.TestCase):
                 for shortcut, heading in (
                     ("Alt+2", "Identity Library"),
                     ("Alt+3", "Faceset Studio"),
-                    ("Alt+5", "Timeline"),
+                    ("Alt+5", "Preview"),
                     ("Alt+6", "Masks & Protection"),
                     ("Alt+8", "Jobs & Queue"),
                 ):
@@ -370,6 +379,7 @@ class DesignSystemE2ETests(unittest.TestCase):
             )
             hidpi_page = hidpi_ctx.new_page()
             hidpi_page.goto(self.base_url, wait_until="networkidle")
+            hidpi_page.keyboard.press("Alt+1")
             hidpi_page.get_by_role("button", name="Load Design Preview Session").click()
             self.assertFalse(
                 hidpi_page.evaluate("document.documentElement.scrollWidth > window.innerWidth")

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Card } from "../components/Primitives";
-import { Field } from "./ProjectPanels";
+import { Field, pickPath } from "./ProjectPanels";
 import { projectCall, type ProjectStatus } from "../project/api";
 
 type PlanItem = { view: string; status: string; kind: string; action: string; note: string | null };
@@ -17,7 +17,7 @@ type Candidate = { box: number[] | null; yaw: number | null; pitch?: number | nu
 type Detail = { preview: string; frame_count: number; faces: Candidate[]; reason: string | null };
 type Update = { reference: ReferenceSet; project: ProjectStatus };
 
-export function ReferencesView({ onProject }: { onProject: (project: ProjectStatus) => void }) {
+export function ReferencesView({ onProject, onDone }: { onProject: (project: ProjectStatus) => void; onDone?: () => void }) {
   const [data, setData] = useState<ReferenceSet | null>(null);
   const [source, setSource] = useState("");
   const [subject, setSubject] = useState("");
@@ -82,7 +82,15 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
             })));
           }}>
             <Field id="ref-subject" label="Authorized subject label" value={subject} onChange={setSubject} />
-            <Field id="ref-source" label="Local image, folder or video path" value={source} onChange={setSource} />
+            <Field id="ref-source" label="Photos or video of the person (a file, or a folder of photos)" value={source} onChange={setSource}
+              browse={{ kind: "file", accept: "media", title: "Choose a reference photo or video" }}
+              hint="Clear, well-lit shots work best: front, both sides, slightly up and down." />
+            <div className="row-wrap">
+              <Button type="button" size="sm" disabled={busy} onClick={() => void run(async () => {
+                const folder = await pickPath({ kind: "folder", title: "Choose a folder of reference photos" });
+                if (folder) setSource(folder);
+              })}>Choose a Folder of Photos…</Button>
+            </div>
             <label><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> I have permission to analyze the people in these reference files locally.</label>
             <Button type="submit" variant="primary" disabled={busy || !source.trim() || !subject.trim() || !consent}>Import References</Button>
           </form>
@@ -215,12 +223,13 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
               disabled={busy || !rigName.trim()}
               onClick={() => void run(async () => {
                 const res = await projectCall<{ exported: string; active: string; size: number }>("studio.reconstruct_id", { name: rigName, mode: rigMode });
-                setReconStatus(`Activated ${res.exported} (${res.size.toLocaleString("en-US")} bytes). Switch to 3D Viewport or Timeline to preview.`);
+                setReconStatus(`Activated ${res.exported} (${res.size.toLocaleString("en-US")} bytes). This is now the active face.`);
               })}
             >
               Reconstruct &amp; Activate 3D Identity
             </Button>
             {reconStatus && <p className="field-hint" role="status">{reconStatus}</p>}
+            {reconStatus && onDone && <Button onClick={onDone}>Continue in Make a Video</Button>}
           </Card>
 
           <Card title="Optional 5-Angle Expansion" description="Off by default. Synthesizes missing pose views using explicit upload consent, budget cap, and local cache.">

@@ -1,8 +1,21 @@
 import { useState } from "react";
 import { Badge, Button, Card, DisabledControl } from "../components/Primitives";
+import { desktopAvailable, projectCall } from "../project/api";
 import type { ProjectController } from "../project/useProjectController";
 
 const DESKTOP_ONLY = "Project storage runs in the desktop app; this browser preview cannot read or write files.";
+
+export type BrowseSpec = { kind: "file" | "folder"; accept?: "any" | "video" | "image" | "media" | "faceset"; title?: string };
+
+/** Opens the native file dialog on this computer through the local worker; resolves null on cancel. */
+export async function pickPath(spec: BrowseSpec): Promise<string | null> {
+  const res = await projectCall<{ path: string | null }>("system.pick_path", {
+    kind: spec.kind,
+    accept: spec.accept ?? "any",
+    title: spec.title ?? "",
+  });
+  return res.path;
+}
 
 export function Field({
   id,
@@ -11,6 +24,8 @@ export function Field({
   onChange,
   placeholder,
   disabled,
+  browse,
+  hint,
 }: {
   id: string;
   label: string;
@@ -18,20 +33,53 @@ export function Field({
   onChange: (next: string) => void;
   placeholder?: string;
   disabled?: boolean;
+  browse?: BrowseSpec;
+  hint?: string;
 }) {
+  const [picking, setPicking] = useState(false);
+  const [pickError, setPickError] = useState<string | null>(null);
+  const hintId = hint || pickError ? `${id}-hint` : undefined;
+  const input = (
+    <input
+      id={id}
+      className="input"
+      value={value}
+      placeholder={placeholder}
+      disabled={disabled}
+      aria-describedby={hintId}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
   return (
     <div className="field">
       <label htmlFor={id} className="field-label">
         {label}
       </label>
-      <input
-        id={id}
-        className="input"
-        value={value}
-        placeholder={placeholder}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      {browse ? (
+        <div className="input-with-action">
+          {input}
+          <Button
+            type="button"
+            disabled={disabled || picking || !desktopAvailable()}
+            aria-label={`Browse for ${label}`}
+            onClick={() => {
+              setPicking(true);
+              setPickError(null);
+              pickPath(browse)
+                .then((path) => { if (path) onChange(path); })
+                .catch((failure: unknown) => setPickError(failure instanceof Error ? failure.message : String(failure)))
+                .finally(() => setPicking(false));
+            }}
+          >
+            {picking ? "Waiting…" : "Browse…"}
+          </Button>
+        </div>
+      ) : input}
+      {(hint || pickError) && (
+        <span id={hintId} className={pickError ? "disabled-note" : "field-hint"} role={pickError ? "alert" : undefined}>
+          {pickError ?? hint}
+        </span>
+      )}
     </div>
   );
 }
@@ -74,7 +122,7 @@ export function NewProjectCard({ controller }: { controller: ProjectController }
           void controller.create(location, name);
         }}
       >
-        <Field id="new-project-parent" label="Location (full folder path)" value={location} onChange={setParent} />
+        <Field id="new-project-parent" label="Save the project in this folder" value={location} onChange={setParent} browse={{ kind: "folder", title: "Choose where to save the project" }} />
         <Field id="new-project-name" label="Project name" value={name} onChange={setName} placeholder="e.g., Interview Rig" />
         <div className="row-wrap">
           <Button type="submit" variant="primary" disabled={blocked || !name.trim()}>
@@ -113,7 +161,7 @@ export function RecentProjectsCard({
           <div key={item.path} className="alert">
             <div className="stack-sm">
               <strong>{item.name}</strong>
-              <span className="field-hint mono">{item.path}</span>
+              <span className="field-hint mono long-token">{item.path}</span>
               {!item.exists && <Badge tone="warning">Folder not found</Badge>}
             </div>
             <div className="row-wrap">
@@ -134,7 +182,7 @@ export function RecentProjectsCard({
               void controller.open(path);
             }}
           >
-            <Field id="open-project-path" label="Open a project folder (full path)" value={path} onChange={setPath} />
+            <Field id="open-project-path" label="Open an existing project folder (.chehra)" value={path} onChange={setPath} browse={{ kind: "folder", title: "Choose a .chehra project folder" }} />
             <div className="row-wrap">
               <Button type="submit" disabled={locked || !path.trim()}>
                 Open Project Folder
@@ -210,7 +258,7 @@ export function ActiveProjectCard({ controller }: { controller: ProjectControlle
               void controller.saveAs(copyParent || controller.defaultParent, copyName).then(() => setSaveAsOpen(false));
             }}
           >
-            <Field id="save-as-parent" label="Save a copy in (full folder path)" value={copyParent || controller.defaultParent} onChange={setCopyParent} />
+            <Field id="save-as-parent" label="Save a copy in this folder" value={copyParent || controller.defaultParent} onChange={setCopyParent} browse={{ kind: "folder", title: "Choose where to save the copy" }} />
             <Field id="save-as-name" label="New project name" value={copyName} onChange={setCopyName} />
             <div className="row-wrap">
               <Button type="submit" disabled={controller.busy || !copyName.trim()}>
@@ -227,7 +275,7 @@ export function ActiveProjectCard({ controller }: { controller: ProjectControlle
             void controller.importMedia(importPath).then(() => setImportPath(""));
           }}
         >
-          <Field id="import-media-path" label="Import media file (full path)" value={importPath} onChange={setImportPath} placeholder="e.g., C:\Footage\reference.png" />
+          <Field id="import-media-path" label="Add an image or video to this project" value={importPath} onChange={setImportPath} placeholder="e.g., C:\Footage\clip.mp4" browse={{ kind: "file", accept: "media", title: "Choose an image or video" }} />
           <div className="row-wrap">
             <Button type="submit" disabled={controller.busy || !importPath.trim()}>
               Import Media

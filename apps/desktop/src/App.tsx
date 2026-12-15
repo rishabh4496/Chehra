@@ -3,6 +3,7 @@ import { checkProtocolVersion, desktopAvailable, type ProjectStatus } from "./pr
 import {
   WORKSPACE_VIEWS,
   type DensityMode,
+  type NavGroup,
   type ThemeMode,
   type ViewStateMode,
   type WorkspaceViewId,
@@ -20,6 +21,7 @@ import { Badge, Button, Card, EmptyState, ModalDialog } from "./components/Primi
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { OnboardingModal, ShortcutsModal } from "./components/OnboardingModal";
 import { ReferencesView } from "./views/ReferencesView";
+import { MakeVideoView } from "./views/MakeVideoView";
 import { useProjectController } from "./project/useProjectController";
 import type { Preferences } from "./project/api";
 import { PREVIEW_PROJECT, REGISTRY_COUNTS, type ProjectSummary } from "./data/studioData";
@@ -39,11 +41,7 @@ import {
   type WorkspaceSharedProps,
 } from "./views/WorkspaceViews";
 
-const VIEW_GROUPS: Array<"Workspace" | "Pipeline" | "System"> = [
-  "Workspace",
-  "Pipeline",
-  "System",
-];
+const VIEW_GROUPS: NavGroup[] = ["Start", "Tools", "System"];
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -52,12 +50,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function App() {
-  const [activeView, setActiveView] = useState<WorkspaceViewId>("dashboard");
+  const [activeView, setActiveView] = useState<WorkspaceViewId>("studio");
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [density, setDensity] = useState<DensityMode>("studio");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  // Developer-oriented inspector starts hidden; Alt+I or the header toggle opens it.
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [previewProject, setPreviewProject] = useState<ProjectSummary | null>(null);
   const [viewState, setViewState] = useState<ViewStateMode>("normal");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -208,6 +207,7 @@ export function App() {
           "8": "jobs",
           "9": "diagnostics",
           "0": "export",
+          m: "studio",
           s: "settings",
           c: "catalog",
         };
@@ -293,8 +293,8 @@ export function App() {
             : `Open a project to see ${label}. Sample data appears only in the design preview session.`
         }
         action={
-          <Button variant="primary" onClick={() => navigate("dashboard")}>
-            Go to Project Dashboard
+          <Button variant="primary" onClick={() => navigate("studio")}>
+            Go to Make a Video
           </Button>
         }
       />
@@ -303,6 +303,8 @@ export function App() {
 
   function renderActiveView() {
     switch (activeView) {
+      case "studio":
+        return <MakeVideoView {...sharedProps} />;
       case "dashboard":
         return <DashboardView {...sharedProps} />;
       case "identities":
@@ -311,7 +313,7 @@ export function App() {
           : sampleOnly("identities", <IdentityLibraryView {...sharedProps} />);
       case "faceset":
         return projects.project
-          ? <ReferencesView key={projects.project.project_id} onProject={projects.updateProjectStatus} />
+          ? <ReferencesView key={projects.project.project_id} onProject={projects.updateProjectStatus} onDone={() => navigate("studio")} />
           : sampleOnly("faceset bins", <FacesetStudioView {...sharedProps} />);
       case "viewport":
         return <Viewport3DView {...sharedProps} />;
@@ -544,7 +546,7 @@ export function App() {
             <div key={item.path} className="alert">
               <div className="stack-sm">
                 <strong>{item.name}</strong>
-                <span className="field-hint mono">{item.path}</span>
+                <span className="field-hint mono long-token">{item.path}</span>
               </div>
               <div className="row-wrap">
                 <Button
