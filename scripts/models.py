@@ -377,6 +377,9 @@ def main(argv=None):
                         require_signature=args.cmd in {"install", "import"})
         if args.cmd == "install":
             for entry in pick(registry, args.ids):
+                if not args.ids and entry.get("distribution") == "local-only" and not _present(entry, args.dest):
+                    print(f"{entry['id']}: local-only, not downloaded; import it offline")  # install-all must not fail on it
+                    continue
                 print(f"{entry['id']}: {install(entry, args.dest)}")
         elif args.cmd == "import":
             for path in args.files:

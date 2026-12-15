@@ -8,3 +8,5 @@ Status **BLOCKED** pending independent review and release trust provisioning. Lo
 - An independent reviewer must assess the mapping, real-view results and trust boundary. Windows junction and symlink tests need an unrestricted runner.
 
 Third independent review: **CHANGES REQUIRED**. See [review-3.md](docs/stages/10/review-3.md). Fix install-all for local-only entries, redo the held-out evaluation with a yaw-spanning train split and true held-out scoring, and have the owner confirm the licence acceptance.
+
+Third-review findings fixed (install-all, held-out protocol); awaiting a different reviewer. Real held-out NME 0.0831/0.0930 does not beat the template baseline 0.0821/0.0926. See [review-3.md](docs/stages/10/review-3.md).

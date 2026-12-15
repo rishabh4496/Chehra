@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "stage": "10",
-  "status": "BLOCKED",
-  "review": "CHANGES_REQUIRED",
+  "status": "AWAITING_REVIEW",
+  "review": "PENDING",
   "commit": "0f655dbb581e00ea4cd4e130d1bd14b4e4390d17",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -10,8 +10,8 @@
     "revision": "2.0"
   },
   "blockers": [
-    "models.py install with no ids fails on the local-only chehra-head (Stage 02 clean-install regression).",
-    "Real-view evaluation does not measure held-out generalization: near-identical frontal training views, in-sample held-out scoring, yaw-dependent normalizer. Landmark-split NME 0.127/0.142, no better than template shape.",
+    "Independent review of the install-all fix and the revised held-out protocol (the third reviewer wrote both, so a different reviewer is needed).",
+    "On real held-out views the fitted identity does not beat the template head (NME 0.0831/0.0930 vs 0.0821/0.0926). The reviewer must decide whether the gate's held-out reprojection is met.",
     "Trusted release signing identity and deployment allowlist not provisioned."
   ],
   "review_policy": {
@@ -69,7 +69,22 @@
     "evaluation_record": "docs/stages/10/evaluation.json",
     "exit_code": 0,
     "dependency_scan_findings": 0,
-    "release_signer_provisioned": false
+    "release_signer_provisioned": false,
+    "calibration_tests_passed": 31,
+    "pinned_runtime_calibration_tests_passed": 31,
+    "registry_tests_passed": 33,
+    "real_held_out": {
+      "protocol": "two-fold landmark split, pose-invariant IOD, template baseline",
+      "held_out_nme": [
+        0.0831,
+        0.093
+      ],
+      "template_baseline_nme": [
+        0.0821,
+        0.0926
+      ],
+      "train_yaw_span_deg": 48.9
+    }
   },
   "published_baseline": "bd0d0e66c06360c57a51762c95f0cb5bb554ff9a"
 }

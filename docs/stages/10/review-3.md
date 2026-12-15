@@ -44,3 +44,9 @@ This record changes only documents and state. Revert it to restore `review: PEND
 ## Owner confirmation (2026-12-16)
 
 The owner confirmed directly to the reviewer, in this session: "Yes, I accepted" the FLAME 2023 Open content restrictions (no pornographic, fake, misleading or defamatory content) for local fitting. Finding 3 is resolved. Findings 1 and 2 still block approval.
+
+## Fixes after review (2026-12-16, Claude Opus 5.5; the reviewer wrote these, so a different reviewer must check them)
+
+1. Install-all: `models.py install` with no ids now skips an absent local-only entry with a message instead of failing; an explicit id still refuses to download. Test `test_install_all_skips_absent_local_only_entries` fails on the old code and passes now.
+2. Evaluation protocol: `split_views` trains on every view except the two most turned and refuses a training yaw span under 15°; `held_out_error` fits on half of a held-out view's landmarks and scores the unseen half (two folds); `pose_invariant_iod_px` normalizes by the fitted head's eye-corner distance at the head origin's depth; a zero-shape template baseline is scored the same way. Three tests cover the split, the yaw-invariance of the normalizer and that the right shape beats a wrong one on unseen landmarks.
+3. Real run with the new protocol: train span 48.9°, held-out NME 0.0831 and 0.0930, template baseline 0.0821 and 0.0926. The finding stands in a stronger form: on real held-out views the fitted identity is no better than the template. The likely causes are the approximate mapping (brows 10-15 mm), MediaPipe's hallucinated occluded landmarks at profile, and the heuristic focal length; none was changed here.

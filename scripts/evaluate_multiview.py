@@ -121,40 +121,83 @@ def run(config, head, task, signature, signers):
     samples = collect(frames, task_bytes)
     if len(samples) < 5:
         raise ValueError(f"need five distinct single-face samples, got {len(samples)}")
-    # Hold out the two most turned views. Shape is learned exclusively from the other views.
-    ordered = sorted(samples, key=lambda s: (abs(s[1]), s[0]))
-    train, held = ordered[:3], ordered[-2:]
-    if abs(held[0][1]) - abs(train[-1][1]) < 5:
-        raise ValueError("held-out yaw separation is under five degrees")
+    train, held = split_views(samples)
     h, w = frames.shape[1:3]
     focal = 1.2 * max(w, h)  # fixed heuristic, not a calibrated camera
     intr = cal.CameraIntrinsics(focal, focal, w / 2, h / 2, w, h)
     fit = cal.fit_multiview(asset, [s[4] for s in train], intr,
                             [initial_camera(asset, s, intr) for s in train],
                             optimize_intrinsics=False, max_iters=35)
-    train_all = [cal.evaluate_reprojection(asset, intr, ext, fit.shape, expr, sample[4])
-                 for sample, ext, expr in zip(train, fit.extrinsics, fit.expressions, strict=True)]
+    template = np.zeros_like(fit.shape)
     results = []
     for sample in held:
-        result = cal.fit_multiview(asset, [sample[4]], intr, [initial_camera(asset, sample, intr)],
-                                   init_shape=fit.shape, freeze_shape=True,
-                                   optimize_intrinsics=False, max_iters=35)
-        all_points = cal.evaluate_reprojection(
-            asset, intr, result.extrinsics[0], fit.shape, result.expressions[0], sample[4])
+        fitted = held_out_error(asset, intr, sample, fit.shape)
+        baseline = held_out_error(asset, intr, sample, template)
         results.append({"sample_index": sample[0], "yaw_deg": sample[1], "pitch_deg": sample[2],
-                        "inlier_nme_iod": result.nme_iod, "mean_px": result.mean_px_error,
-                        "all_points_nme_iod": all_points["nme_iod"],
-                        "all_points_mean_px": all_points["mean_px_error"],
-                        "rejected": result.rejected_outliers, "termination": result.termination})
+                        "held_out_nme": fitted["nme"], "held_out_mean_px": fitted["mean_px"],
+                        "template_baseline_nme": baseline["nme"], "scored_landmarks": fitted["scored"],
+                        "terminations": fitted["terminations"]})
     return {"decoded_frames": len(frames), "distinct_single_face_samples": len(samples),
             "train": [{"sample_index": s[0], "yaw_deg": s[1]} for s in train],
-            "train_inlier_nme_iod": fit.nme_iod, "train_rejected": fit.rejected_outliers,
-            "train_all_points_nme_iod": float(np.mean([m["nme_iod"] for m in train_all])),
+            "train_yaw_span_deg": round(max(s[1] for s in train) - min(s[1] for s in train), 1),
+            "train_inlier_residual_nme_2d_iod": fit.nme_iod, "train_rejected": fit.rejected_outliers,
             "train_termination": fit.termination, "held_out": results,
-            "mean_held_out_inlier_nme_iod": float(np.mean([r["inlier_nme_iod"] for r in results])),
+            "mean_held_out_nme": float(np.mean([r["held_out_nme"] for r in results])),
+            "mean_template_baseline_nme": float(np.mean([r["template_baseline_nme"] for r in results])),
+            "protocol": ("Train on all views except the two most turned. For each held-out view, fit pose and "
+                         "expression on half of its landmarks with the shape frozen and score the other half, "
+                         "then swap halves. NME divides by the fitted head's eye-corner distance projected at "
+                         "the head origin's depth, so it does not shrink with yaw. The template baseline uses the same "
+                         "protocol with zero shape coefficients."),
             "components": {"shape": 10, "expression": 6}, "intrinsics": "fixed heuristic",
             "head_sha256": sha256(head), "video_sha256": cfg["video_sha256"],
             "task_sha256": pin["sha256"], "consent": "owner-confirmed local fitting and evaluation"}
+
+
+def split_views(samples, held_count=2, min_train_span_deg=15.0):
+    """Hold out the most turned views; train on all others, which must span a real yaw range."""
+    ordered = sorted(samples, key=lambda s: (abs(s[1]), s[0]))
+    train, held = ordered[:-held_count], ordered[-held_count:]
+    if len(train) < 3:
+        raise ValueError("need at least three training views")
+    if max(s[1] for s in train) - min(s[1] for s in train) < min_train_span_deg:
+        raise ValueError(f"training views span under {min_train_span_deg:g} degrees of yaw")
+    if abs(held[0][1]) - max(abs(s[1]) for s in train) < 0:
+        raise ValueError("held-out views must be at least as turned as every training view")
+    return train, held
+
+
+def pose_invariant_iod_px(asset, intr, ext, shape, expr):
+    """Eye-corner distance of the fitted head, projected as if frontal at the head origin's depth (pixels)."""
+    verts = cal.deform_vertices(asset, shape, expr)
+    a, b = asset.landmark_indices[list(asset.iod_pair)]
+    depth = float(ext.tvec[2])  # camera depth of the head origin; unlike the eyes' depth it does not change with yaw
+    if depth <= 0:
+        raise ValueError("head origin is behind the camera")
+    return intr.fx * float(np.linalg.norm(verts[a] - verts[b])) / depth
+
+
+def held_out_error(asset, intr, sample, shape):
+    """Two-fold landmark split: fit pose and expression on one half, score the unseen half."""
+    obs = sample[4]
+    usable = np.flatnonzero(obs.landmark_weights > 0)
+    errors, scale, terminations = [], [], []
+    for fold in (usable[0::2], usable[1::2]):
+        fit_w = np.zeros_like(obs.landmark_weights)
+        fit_w[np.setdiff1d(usable, fold)] = 1.0
+        result = cal.fit_multiview(asset, [cal.ViewObservation(obs.landmarks_px, fit_w)], intr,
+                                   [initial_camera(asset, sample, intr)], init_shape=shape, freeze_shape=True,
+                                   optimize_intrinsics=False, max_iters=35)
+        verts = cal.deform_vertices(asset, shape, result.expressions[0])
+        proj, _, valid = cal.project_points(verts[asset.landmark_indices[fold]], intr, result.extrinsics[0])
+        if not valid.all():
+            raise ValueError("held-out landmarks project behind the camera")
+        errors.append(np.linalg.norm(proj - obs.landmarks_px[fold], axis=1))
+        scale.append(pose_invariant_iod_px(asset, intr, result.extrinsics[0], shape, result.expressions[0]))
+        terminations.append(result.termination)
+    err = np.concatenate(errors)
+    return {"nme": float(err.mean() / np.mean(scale)), "mean_px": float(err.mean()), "scored": int(err.size),
+            "terminations": terminations}
 
 
 def main():

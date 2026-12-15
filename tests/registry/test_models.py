@@ -1,3 +1,4 @@
+import contextlib
 import copy
 import hashlib
 import io
@@ -8,6 +9,7 @@ import tempfile
 import threading
 import unittest
 import zipfile
+from unittest import mock
 from collections import namedtuple
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -241,6 +243,20 @@ class VerifierTests(unittest.TestCase):
         local["source_url"] = "https://example.com/model.task"
         with self.assertRaisesRegex(models.RegistryError, "local-only"):
             models.validate(registry)
+
+    def test_install_all_skips_absent_local_only_entries(self):
+        local = dict(entry("local", OTHER, None), distribution="local-only")
+        registry = models.validate({"registry_version": "test", "artifacts": [self.good(), local]})
+        out = io.StringIO()
+        with mock.patch.object(models, "load", return_value=registry), contextlib.redirect_stdout(out):
+            code = models.main(["install", "--dest", str(self.dest)])
+        self.assertEqual(code, 0)
+        self.assertIn("local: local-only, not downloaded", out.getvalue())
+        self.assertEqual([p for p, _ in self.server.requests], ["/good"])
+        self.assertEqual(self.leftovers(), ["good.task"])
+        with mock.patch.object(models, "load", return_value=registry), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(models.main(["install", "local", "--dest", str(self.dest)]), 1)  # an explicit id still refuses to download
+        self.assertEqual([p for p, _ in self.server.requests], ["/good"])
 
     def test_validation_rejects_unsafe_approvals(self):
         base = self.good()

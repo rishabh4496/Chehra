@@ -9,3 +9,5 @@ Status **BLOCKED**. Do not advance to Stage 11.
 - The private consent record, development signature, allowlist and converted head are in the ignored local cache. Private signing material was discarded. The local signature is not a release credential.
 
 Third independent review (Claude Opus 5.5) returned CHANGES REQUIRED: [review-3.md](docs/stages/10/review-3.md). Stage 11 stays gated.
+
+Fixes for the third review are in; a reviewer other than Claude Opus 5.5 must check them. Stage 11 stays gated.

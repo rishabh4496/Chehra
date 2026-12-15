@@ -7,8 +7,8 @@ Implementation commit `0f655dbb581e00ea4cd4e130d1bd14b4e4390d17` on GitHub. The 
 - Converted the owner-supplied numeric head without unpickling. SHA-256 `3479d07e567c1e9b44ccc435f4505e0f1276c81f6e72cba775be2499ddfb9575`, 48,462,120 bytes. Restricted academic pickles remain rejected.
 - Owner accepted FLAME Open restrictions for this derivative and confirmed local fitting/evaluation consent for all supplied subjects and one subject throughout the first 24 seconds of the video. No media, weights, private keys or consent files are committed.
 - Verified the exact registry with a temporary local development signer. Its private key was discarded. A trusted release signer has not been provisioned. See [mapping and trust](mapping.md).
-- [Local evaluation](evaluation.json) used the first 24 seconds, 12 sampled frames, 3 near-frontal training views and 2 turned held-out views. Shared shape was frozen for held-out fits. Intrinsics were fixed at a heuristic focal length, not measured calibration. The held-out fits optimized pose and expression using their own landmarks.
-- Held-out yaw −46.8° and −50.7° gave inlier NME/IOD 0.04887 and 0.05807. All-point NME/IOD was 0.11369 and 0.12725. Respectively 23 and 19 of 51 available landmarks were rejected. The inlier metrics exclude those points. This single-subject run does not establish anatomical accuracy, generalization or metric 3D recovery.
+- [Local evaluation](evaluation.json) (protocol revised after the third review) used the first 24 seconds and 12 sampled frames. It trains on the 10 least-turned views (yaw -42.6° to +6.3°, a 48.9° span) and holds out the two most turned. For each held-out view, pose and expression are fitted on half of its landmarks with the shape frozen and the other half is scored, then the halves swap. NME divides by the fitted head's eye-corner distance projected at the head origin's depth, so it does not shrink with yaw. Intrinsics are a fixed heuristic.
+- Held-out yaw −46.8° and −50.7° gave NME 0.0831 and 0.0930 (12.5 and 12.4 px mean, 51 unseen landmarks each). The template head with zero shape coefficients, scored the same way, gave 0.0821 and 0.0926. **The fitted identity does not beat the template on held-out views.** Training rejected 132 of 510 landmark observations. This single-subject run does not establish anatomical accuracy, generalization or metric 3D recovery.
 
 ## Validation
 
@@ -18,11 +18,11 @@ Commands used the pinned Stage 08 Python environment. Exit codes are actual loca
 | --- | --- |
 | `python scripts/convert_chehra.py <local-npz> <local-landmarks> <new-local-safetensors>` | 0, pin matched |
 | `python scripts/evaluate_multiview.py --config <private-config> --head <local-head> --task <pinned-task> --signature <local-signature> --signers <local-allowlist>` | 0 |
-| `CHEHRA_BUNDLE_DIR=<private-bundle> python -B -m unittest discover -s tests/calibration` | 0, 28 passed |
+| `CHEHRA_BUNDLE_DIR=<private-bundle> python -B -m unittest discover -s tests/calibration` | 0, 31 passed |
 | `python -B -m unittest discover -s tests/reference` | 0, 36 passed |
 | `python -B -m unittest discover -s tests/project` | 1 initially, junction creation denied by Windows sandbox. With existing `CHEHRA_TEST_ALLOW_MISSING_JUNCTION=1`, exit 0, 34 passed and 2 skipped |
 | `python -B -m unittest discover -s tests/ipc` | 0, 12 passed |
-| `python -B -m unittest discover -s tests/registry` | 0, 32 passed |
+| `python -B -m unittest discover -s tests/registry` | 0, 33 passed |
 | `python -B -m unittest discover -s tests/scheduler` | 0, 9 passed |
 | `python -B -m unittest discover -s tests/charter` | 0, 9 passed |
 | `python -m compileall -q scripts workers tests` | 0 |
