@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "stage": "04",
-  "status": "BLOCKED",
-  "review": "CHANGES_REQUIRED",
+  "status": "AWAITING_REVIEW",
+  "review": "PENDING",
   "commit": "cc79320ca5a237e3782f2c172cea6d7099048498",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -10,8 +10,7 @@
     "revision": "2.0"
   },
   "blockers": [
-    "Desktop lockfiles missing; fresh-clone build and CI unverified.",
-    "Dependency scan reports 32 findings on resolved pins (vite, serde_json, rand, glib, tauri)."
+    "CI has not run on GitHub; fresh-clone result is local only."
   ],
   "review_policy": {
     "codex_fallback_authorized": true,
@@ -34,10 +33,11 @@
     "path": "G:\\workspace\\Chehra-stage04",
     "branch": "stage/04-foundation"
   },
-  "evidence": "docs/stages/04/evidence.md",
+  "evidence": "docs/stages/04/fix.md",
   "reviewer": {
     "preferred": "Sonnet Medium",
-    "actual": "Claude Sonnet 5.5 (effort unverified), separate session and detached worktree",
-    "verdict": "CHANGES_REQUIRED"
+    "actual": null,
+    "verdict": null,
+    "previous": "CHANGES_REQUIRED at f89f23f (docs/stages/04/review.md)"
   }
 }

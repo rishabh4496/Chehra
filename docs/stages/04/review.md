@@ -18,7 +18,7 @@
 | `python -B -m unittest discover -s tests/charter` | 0 | 9 tests OK |
 | `cargo +stable test --locked --offline` | 0 | Rust tests pass |
 | `cargo +stable clippy --locked --offline --all-targets -- -D warnings` | 0 | Clean |
-| `cargo +stable fmt --check` | 0 | Clean |
+| `cargo +stable fmt --check` | 1 | **Diff in `packages/contracts/src/lib.rs`.** The first review recorded this as clean by reading the exit code of a piped `tail`. Corrected in the fix commit. |
 | `python scripts/scan_secrets.py` | 0 | Clean |
 | `python scripts/scan_dependencies.py` on the branch | 1 | `FileNotFoundError`: desktop lockfiles are missing |
 
@@ -55,3 +55,7 @@
 After the lockfiles, build and scan results are committed with evidence from a clean clone and a real CI run, a reviewer should re-run the checks above.
 
 Token totals were not exposed to this session.
+
+## Correction
+
+The first review's `cargo fmt --check` line was wrong (see the table). Formatting was a real, if minor, failure that CI would have caught. The rest of the table was re-verified in the fix evidence.
