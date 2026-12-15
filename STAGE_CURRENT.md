@@ -1,10 +1,11 @@
-# Stage 06 - Professional UX design system
+# Stage 07 - Desktop shell and project lifecycle
 
-Status **AWAITING_REVIEW (re-review after fix)**. Implementation `df226df` is committed on `stage/06-design-system` in `G:\workspace\Chehra-stage06` and stopped for independent review (`Sonnet High` preferred, Codex fallback authorized if unavailable).
+Status **AWAITING_REVIEW**. Implementation `a5c1c32` is committed on `stage/07-project-lifecycle` and stopped for independent review (`Sol 6.2 Medium` preferred, Codex fallback authorized if unavailable).
 
-- Dual accessible dark/light design tokens, Studio/Compact density, reduced-motion support, Command Palette (`Ctrl+K`), keyboard shortcuts (`?`, `Alt+1..0/S/C/T/B/I`), onboarding, and empty/loading/error state patterns.
-- All 12 desktop views implemented (`Project Dashboard`, `Identity Library`, `Faceset Studio`, `3D Viewport`, `Timeline`, `Masks & Protection`, `Model Manager`, `Jobs & Queue`, `Diagnostics`, `Export`, `Settings`, and `Component Catalog`) with zero placeholder controls and zero outbound network calls.
+- Project store: SQLite WAL transactions, save/save-as, autosave recovery prompt, schema migration with backup, content-addressed media import, PNG thumbnails, preferences, recent list and an opt-in (default off) reopen-last setting.
+- Safe paths: absolute local paths only, no traversal, no UNC, no links or junctions, names validated as single components.
+- Worker `project` IPC operations, a Rust worker client with a `project_request` Tauri command, and Dashboard/Settings UI wired to them.
 
-See [evidence.md](docs/stages/06/evidence.md) and [MASTER.md](design-system/chehra/MASTER.md).
+Stage 06 approval is owner-stated only: see [approval.md](docs/stages/06/approval.md).
 
-First review returned **CHANGES REQUIRED** ([review.md](docs/stages/06/review.md)). Fix `e7998f8` is described in [fix.md](docs/stages/06/fix.md). Re-review by a different independent reviewer; Stage 07 stays gated.
+See [evidence.md](docs/stages/07/evidence.md).

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "stage": "06",
+  "stage": "07",
   "status": "AWAITING_REVIEW",
   "review": "PENDING",
-  "commit": "e7998f8858ecece5a4a13b933952f08ce5a4ec5b",
+  "commit": "a5c1c3293f0cb963b54459a852715d07850b550a",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
@@ -15,43 +15,38 @@
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
-  "next_stage": "07",
+  "next_stage": "08",
   "advance_allowed": false,
-  "review_record": "docs/stages/06/review.md",
+  "review_record": "docs/stages/07/evidence.md",
   "previous_stage": {
-    "stage": "05",
-    "commit": "2d59139118a36938ea9e2d880fd70e06b354f91c",
-    "closure_commit": "b41a557ea29bf4ecdd2cf10960f35542e9c0bbb8",
-    "review": "APPROVED",
-    "review_record": "docs/stages/05/review.md"
+    "stage": "06",
+    "commit": "e7998f8858ecece5a4a13b933952f08ce5a4ec5b",
+    "closure_commit": null,
+    "review": "OWNER_STATED_APPROVAL",
+    "review_record": "docs/stages/06/approval.md"
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Gemini Hydrogen High",
-    "path": "G:\\workspace\\Chehra-stage06",
-    "branch": "stage/06-design-system"
+    "owner": "Sonnet High",
+    "path": "G:\\workspace\\Chehra-stage07",
+    "branch": "stage/07-project-lifecycle"
   },
-  "evidence": "docs/stages/06/fix.md",
+  "evidence": "docs/stages/07/evidence.md",
   "validation": {
-    "frontend_build": "tsc --noEmit && vite build (27 modules)",
-    "e2e_tests_passed": 1,
-    "rust_contract_tests_passed": 4,
-    "ipc_tests_passed": 7,
+    "project_tests_passed": 34,
+    "project_ui_e2e_passed": 2,
+    "design_e2e_passed": 1,
+    "ipc_tests_passed": 12,
     "scheduler_tests_passed": 9,
     "registry_tests_passed": 27,
     "charter_tests_passed": 9,
+    "rust_tests_passed": 8,
     "dependency_scan_findings": 0,
     "exit_code": 0
   },
   "reviewer": {
-    "preferred": "Sonnet High",
+    "preferred": "Sol 6.2 Medium",
     "actual": null,
-    "verdict": null,
-    "previous": {
-      "verdict": "CHANGES_REQUIRED",
-      "record": "docs/stages/06/review.md",
-      "commit": "9fb3243"
-    },
-    "note": "Fix written by the Sonnet reviewer; re-review must be by a different independent reviewer (Codex fallback authorized)."
+    "verdict": null
   }
 }
