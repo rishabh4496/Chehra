@@ -248,6 +248,45 @@ def load_approved_flame_asset(
     )
 
 
+def solve_weak_perspective_pose(
+    world_pts: np.ndarray,
+    landmarks_px: np.ndarray,
+    intr: CameraIntrinsics,
+    weights: np.ndarray | None = None,
+) -> CameraExtrinsics:
+    """Initial weak-perspective SO(3)+translation pose from 3D world landmarks and 2D pixels."""
+    w_pts = ensure_finite(world_pts, "world_pts")
+    px = ensure_finite(landmarks_px, "landmarks_px")
+    if w_pts.ndim != 2 or w_pts.shape[1] != 3 or px.ndim != 2 or px.shape != (len(w_pts), 2):
+        raise CalibrationError("world_pts must be (N, 3) and landmarks_px must be (N, 2)")
+    if weights is not None:
+        w = ensure_finite(weights, "weights").reshape(-1)
+        if len(w) != len(w_pts) or np.any(w < 0):
+            raise CalibrationError("weights must match landmarks and be non-negative")
+        mask = w > 0
+        if int(mask.sum()) < 6:
+            raise CalibrationError("At least 6 positive-weight landmarks required for weak-perspective pose")
+        w_pts = w_pts[mask]
+        px = px[mask]
+    elif len(w_pts) < 6:
+        raise CalibrationError("At least 6 landmarks required for weak-perspective pose")
+    centered = w_pts - w_pts.mean(axis=0)
+    norm_px = (px - px.mean(axis=0)) / np.array([intr.fx, intr.fy])
+    affine = np.linalg.lstsq(centered, norm_px, rcond=None)[0].T
+    u, s, vt = np.linalg.svd(affine, full_matrices=False)
+    scale = float(s.mean())
+    if not math.isfinite(scale) or scale < 1e-6:
+        raise CalibrationError("Degenerate landmark configuration for weak-perspective pose")
+    rows = u @ vt
+    rot = np.vstack([rows, np.cross(rows[0], rows[1])])
+    if np.linalg.det(rot) < 0:
+        rot[2] *= -1.0
+    z = max(1.0 / scale, 0.15)
+    c = px.mean(axis=0)
+    t = np.array([(c[0] - intr.cx) * z / intr.fx, (c[1] - intr.cy) * z / intr.fy, z]) - rot @ w_pts.mean(axis=0)
+    return CameraExtrinsics(matrix_to_rodrigues(rot), t)
+
+
 def deform_vertices(asset: ParametricHeadAsset, shape: np.ndarray, expr: np.ndarray) -> np.ndarray:
     """Compute v = v_template + shapedirs @ shape + exprdirs @ expr in world meters."""
     s = ensure_finite(shape, "shape").reshape(-1)
