@@ -11,7 +11,7 @@
   },
   "blockers": [
     "Real-media acceptance (held-out views, 360 preview, saved identity) needs a consented capture whose config carries the subject's own recorded authorization (subject_authorization, bound to the video hash); the Stage 10 video has none and is refused.",
-    "Gaussian avatar needs an owner dependency decision on PyTorch and gsplat (owner chose mesh-texture first on 2026-12-16).",
+    "Exact PyTorch 2.14.1+cu126 computes correct gradients but exits with 0xC0000005 after CPU and CUDA autograd. gsplat 1.5.3 cannot build its CUDA extension with the installed CUDA 12.1 and either MSVC 14.29 or 14.51. A supported training runtime, passing gsplat render/backward test and Gaussian implementation remain pending.",
     "Stage 10 and 11 real-media evidence used the same video and needs re-validation on consented media."
   ],
   "deferred_release_blockers": [
@@ -28,7 +28,7 @@
   },
   "next_stage": "13",
   "advance_allowed": false,
-  "review_record": "docs/stages/12/re-review.md",
+  "review_record": "docs/stages/12/evidence.md#silhouette-sampling",
   "previous_stage": {
     "stage": "11",
     "commit": "fa8a4dfc0caf5e9a5a18d21ddd743027a19ca95e",
@@ -38,7 +38,7 @@
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Claude Opus 5.5",
+    "owner": "Codex (current implementation session)",
     "path": "G:\\workspace\\Chehra-stage12",
     "branch": "stage/12-texture-avatar"
   },
@@ -69,6 +69,22 @@
         "reviewed": false,
         "verification": "reviewer's recommended fixes; 3 mutations each fail the suite"
       }
+    },
+    "evaluator_follow_up": {
+      "preferred": "Sol 6.2 High",
+      "actual": "GPT-6.2 Sol (high effort), independent read-only Codex review",
+      "verdict": "APPROVED_WITH_LIMITATIONS",
+      "scope": "Synthetic Stage 12 mesh-texture only; Stage 12 stays blocked",
+      "baseline": "f10eb2c874049ccdd1fc3cb94eb75403ec1d9e24",
+      "includes_prior_post_review_commit": "553cd7b0a5ec058cc45f631a3b62b46404785f52",
+      "record": "docs/stages/12/evidence.md#independent-follow-up-review"
+    },
+    "silhouette_follow_up": {
+      "preferred": "Sol 6.2 High",
+      "actual": "GPT-6.2 Sol (high effort), independent read-only Codex review",
+      "verdict": "APPROVED_WITH_LIMITATIONS",
+      "scope": "Synthetic mesh silhouette sampling",
+      "record": "docs/stages/12/evidence.md#silhouette-sampling"
     }
   },
   "validation": {
@@ -97,6 +113,41 @@
         40.94
       ],
       "texture": "procedural, no person data"
+    },
+    "evaluator_follow_up": {
+      "texture_passed": 22,
+      "calibration_with_bundle_passed": 47,
+      "calibration_default_passed": 44,
+      "calibration_default_skipped": 3,
+      "project_passed": 34,
+      "project_skipped": 2,
+      "dependency_scan_exit_code": 1,
+      "dependency_scan_limitation": "OSV URLError; dependency lockfiles were not changed",
+      "real_media_evaluation": "not run; awaiting subject authorization"
+    },
+    "silhouette_follow_up": {
+      "texture_passed": 23,
+      "calibration_with_bundle_passed": 47,
+      "exit_code": 0,
+      "procedural_held_out_psnr_db": [
+        52.61,
+        55.26
+      ],
+      "fusion_seconds": 6.87,
+      "orbit_12_seconds": 2.61
+    },
+    "gaussian_qualification": {
+      "scope": "isolated local compatibility testing authorized by owner",
+      "publisher_verified_wheels": 20,
+      "torch": "2.14.1+cu126",
+      "gsplat": "1.5.3",
+      "gpu": "NVIDIA GeForce RTX 4070",
+      "driver": "621.40",
+      "torch_cuda": "12.6",
+      "nvcc": "12.1.66",
+      "torch_gradient": "correct numeric result; qualification failed because CPU and CUDA autograd processes exited 0xC0000005 at shutdown",
+      "gsplat_render_backward": "blocked by extension compilation on MSVC 14.29 and 14.51",
+      "record": "docs/stages/12/evidence.md#gaussian-wheel-qualification"
     }
   },
   "implementation_commits": [

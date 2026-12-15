@@ -6,8 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
+from functools import partial
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -54,6 +55,31 @@ class TextureEvaluationTests(unittest.TestCase):
         flat = evaluation.flat_like(texture)
         self.assertEqual(len(np.unique(flat.color.reshape(-1, 3), axis=0)), 1)
 
+    def test_run_saves_held_out_orbit_and_reloaded_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            head = root / "fixture.safetensors"
+            head.write_bytes(b"synthetic head fixture")
+            sha = hashlib.sha256(head.read_bytes()).hexdigest()
+            auth = {"authorized_by": "subject", "subject_reference": "synthetic fixture", "date": "2026-12-16",
+                    "permitted_operations": [evaluation.REQUIRED_OPERATION]}
+            prepared = ({"subject_authorization": auth}, {"sha256": "0" * 64}, self.asset,
+                        self.frames, self.samples, self.train, [self.held], INTR)
+            components = (len(SHAPE), len(E0))
+            with mock.patch.object(evaluation.ev, "prepare", return_value=prepared) as prepare, \
+                    mock.patch.object(evaluation, "COMPONENTS", components), \
+                    mock.patch.object(tx, "fuse_texture", side_effect=partial(tx.fuse_texture, atlas_size=256)):
+                result = evaluation.run(root / "config.json", head, None, None, None, root / "out")
+            prepare.assert_called_once_with(root / "config.json", head, None, None, None,
+                                            required_operation=evaluation.REQUIRED_OPERATION)
+            self.assertEqual(result["head_sha256"], sha)
+            self.assertTrue(result["identity"]["reload_render_identical"])
+            self.assertEqual(result["held_out_sample_indices"], [self.held[0]])
+            for name in ("held_out_0.png", "preview_360.png", "preview_360_confidence.png"):
+                self.assertEqual(hashlib.sha256((root / "out" / name).read_bytes()).hexdigest(),
+                                 result["private_output_sha256"][name])
+            self.assertTrue((root / "out" / "identity" / "identity.npz").is_file())
+
     def test_orbit_covers_the_whole_head(self):
         texture = self.fuse(self.frames)
         preview, overlay = evaluation.orbit(self.asset, self.fit.shape, texture, INTR)
@@ -84,23 +110,28 @@ class ConsentAndPrivacyTests(unittest.TestCase):
 
     def test_a_complete_subject_authorization_is_accepted(self):
         self.write()
-        self.assertEqual(evaluation.subject_authorization(self.config)["subject_reference"], "S-01")
+        record = evaluation.ev.read_consent(self.config, evaluation.REQUIRED_OPERATION)
+        self.assertEqual(record["subject_authorization"]["subject_reference"], "S-01")
 
     def test_missing_or_partial_authorizations_are_refused_before_any_decode(self):
         cases = {"owner only": {"authorized_by": "owner"}, "no operation": {"permitted_operations": ["fitting"]},
                  "other video": {"video_sha256": "b" * 64}, "no subject": {"subject_reference": " "},
-                 "no video hash": {"video_sha256": None},
-                 "bad date": {"date": "16/12/2026"}}
+                 "no video hash": {"video_sha256": None}, "bad date": {"date": "16/12/2026"},
+                 "impossible date": {"date": "2026-02-30"}, "revoked": {"revoked": True}}
         for name, change in cases.items():
             self.write(**change)
-            with self.subTest(name), mock.patch.object(evaluation.ev, "prepare") as prepare, \
-                    self.assertRaises(ValueError):
+            with self.subTest(name), mock.patch.object(evaluation.ev, "snapshot_video") as snapshot:
+                with self.assertRaises(ValueError):
+                    evaluation.run(self.config, None, None, None, None, self.dir / "out")
+            snapshot.assert_not_called()
+        self.write()
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        del config["subject_authorization"]
+        self.config.write_text(json.dumps(config), encoding="utf-8")
+        with mock.patch.object(evaluation.ev, "snapshot_video") as snapshot:
+            with self.assertRaisesRegex(ValueError, "recorded"):
                 evaluation.run(self.config, None, None, None, None, self.dir / "out")
-            prepare.assert_not_called()
-        self.config.write_text(json.dumps({"consent": True, "video_sha256": "a" * 64}), encoding="utf-8")
-        with mock.patch.object(evaluation.ev, "prepare") as prepare, self.assertRaisesRegex(ValueError, "recorded"):
-            evaluation.run(self.config, None, None, None, None, self.dir / "out")
-        prepare.assert_not_called()
+        snapshot.assert_not_called()
 
     def test_private_outputs_stay_out_of_the_repository(self):
         root = evaluation.ROOT
@@ -112,8 +143,17 @@ class ConsentAndPrivacyTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "outside the repository"):
             evaluation.run(self.config, None, None, None, None, root / "docs" / "out")
         prepare.assert_not_called()
-        evaluation.private_output(root / ".cache" / "stage12")
+        evaluation.private_output(root / ".cache" / "new-texture-evaluation")
         evaluation.private_output(self.dir / "out")
+        existing = self.dir / "existing"
+        existing.mkdir()
+        sentinel = existing / "preview_360.png"
+        sentinel.write_bytes(b"preexisting output")
+        with mock.patch.object(evaluation.ev, "prepare") as prepare:
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                evaluation.run(self.config, None, None, None, None, existing)
+        prepare.assert_not_called()
+        self.assertEqual(sentinel.read_bytes(), b"preexisting output")
         for path in ("docs/identity/identity.npz", "docs/identity/identity.json", "docs/identity.npz.tmp"):
             with self.subTest(path=path):
                 result = subprocess.run(["git", "check-ignore", "-q", path], cwd=root)

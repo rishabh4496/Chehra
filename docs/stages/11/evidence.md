@@ -1,5 +1,7 @@
 # Stage 11 evidence
 
+> The earlier real-footage results are withdrawn from acceptance evidence. A new subject-authorized evaluation is pending. The synthetic results and historical review remain recorded. See [Stage 12 evidence](../12/evidence.md).
+
 Implementation `9b299ffb151b528e2b29c01d4ca8cb1c09340908` and review fix `5335e0c720b3a4b22febd17c920caea1a5a6d2a8` on `stage/11-multiview-uncertainty`, after the Stage 10 closure commit `b4fc0e46f3ed3bb40dfc3c3e7c488c5905ee4939`. Owner: Claude Opus 5.5, worktree `G:\workspace\Chehra-stage11`.
 
 ## What changed

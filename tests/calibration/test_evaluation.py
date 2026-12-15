@@ -27,6 +27,38 @@ class EvaluationBoundaryTests(unittest.TestCase):
                 with self.subTest(values=values), self.assertRaisesRegex(ValueError, "consent"):
                     evaluation.run(config, None, None, None, None)
 
+    def test_decodes_verified_snapshot_after_source_is_replaced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            video, task = root / "video.mp4", root / "face.task"
+            authorized = b"authorized fixture"
+            video.write_bytes(authorized)
+            task.write_bytes(b"pinned fixture")
+            pin = {"size": task.stat().st_size, "sha256": evaluation.sha256(task)}
+            cfg = {"video": str(video), "video_sha256": evaluation.sha256(video)}
+            decoded = []
+
+            def load_head(**kwargs):
+                video.write_bytes(b"replacement outside consent scope")
+
+            def decode(snapshot):
+                decoded.append(snapshot)
+                self.assertNotEqual(snapshot, video)
+                self.assertEqual(snapshot.read_bytes(), authorized)
+                return np.empty((0, 2, 2, 3), dtype=np.uint8)
+
+            with patch.object(evaluation, "read_consent", return_value=cfg), \
+                    patch.object(evaluation.models, "load", return_value={}), \
+                    patch.object(evaluation.models, "pick", return_value=[pin]), \
+                    patch.object(evaluation.cal, "load_approved_flame_asset", side_effect=load_head), \
+                    patch.object(evaluation, "sample_frames", side_effect=decode), \
+                    patch.object(evaluation, "collect", return_value=[]):
+                with self.assertRaisesRegex(ValueError, "five distinct"):
+                    evaluation.prepare(None, None, task, None, None)
+
+            self.assertEqual(len(decoded), 1)
+            self.assertFalse(decoded[0].exists())
+
     def test_tampered_video_and_task_are_refused_before_decode(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -34,11 +66,18 @@ class EvaluationBoundaryTests(unittest.TestCase):
             video.write_bytes(b"authorized fixture")
             task.write_bytes(b"tampered")
             settings = {"consent": True, "scope": "local_fitting_evaluation",
-                        "same_subject_confirmed": True, "video": str(video), "video_sha256": "wrong"}
+                        "same_subject_confirmed": True, "video": str(video), "video_sha256": "0" * 64}
+            auth = {"authorized_by": "subject", "subject_reference": "fixture", "purpose": "local testing",
+                    "date": "2026-12-16", "permitted_operations": [evaluation.FITTING_OPERATION],
+                    "video_sha256": settings["video_sha256"]}
+            config.write_text(json.dumps(settings), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "recorded subject authorization"):
+                evaluation.run(config, None, task, None, None)
+            settings["subject_authorization"] = auth
             config.write_text(json.dumps(settings), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "hash mismatch"):
                 evaluation.run(config, None, task, None, None)
-            settings["video_sha256"] = hashlib.sha256(video.read_bytes()).hexdigest()
+            settings["video_sha256"] = auth["video_sha256"] = hashlib.sha256(video.read_bytes()).hexdigest()
             config.write_text(json.dumps(settings), encoding="utf-8")
             pin = {"size": task.stat().st_size, "sha256": "0" * 64}
             with patch.object(evaluation.models, "load", return_value={}), \

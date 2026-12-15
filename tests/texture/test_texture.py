@@ -145,6 +145,41 @@ class FusionTests(unittest.TestCase):
 
 
 class OcclusionTests(unittest.TestCase):
+    def test_silhouette_texels_do_not_pick_up_background_color(self):
+        asset = _make_synthetic_head_asset()
+        view = photograph(asset, truth_texture(asset), 25.0)
+        verts = cal.deform_vertices(asset, SHAPE, E0)
+        _, faces, _ = tx.rasterize(verts, asset.faces, INTR, view.extrinsics)
+        foreground_color = np.array([110, 150, 210], dtype=np.uint8)
+        foreground = np.where((faces >= 0)[..., None], foreground_color, 0)
+        other_background = foreground.copy()
+        other_background[faces < 0] = [255, 20, 170]
+        view = dataclasses.replace(view, image_rgb=foreground)
+        reference = tx.fuse_texture(asset, SHAPE, [view], atlas_size=256)
+        alternate = tx.fuse_texture(
+            asset, SHAPE, [dataclasses.replace(view, image_rgb=other_background)], atlas_size=256
+        )
+        seen = reference.source == tx.SOURCE_GENUINE
+        self.assertGreater(np.count_nonzero(seen), 1_000)
+        expected_color = np.broadcast_to(tx.srgb_to_linear(foreground_color), reference.color[seen].shape)
+        np.testing.assert_allclose(reference.color[seen], expected_color, atol=1e-7)
+
+        face, bary = reference.atlas.texels()
+        triangles = verts[asset.faces[face[seen]]]
+        points = np.einsum("nk,nkd->nd", bary[seen], triangles)
+        uv, _, _ = cal.project_points(points, INTR, view.extrinsics)
+        footprint = tx.bilinear((faces >= 0)[..., None], *uv.T)[:, 0]
+        edge = (footprint > 0) & (footprint < 0.99)
+        self.assertGreater(np.count_nonzero(edge), 10)
+        normal = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+        to_camera = -view.extrinsics.rotation_matrix().T @ view.extrinsics.tvec - points
+        cosine = np.einsum("ij,ij->i", normal, to_camera) / (
+            np.linalg.norm(normal, axis=1) * np.linalg.norm(to_camera, axis=1)
+        )
+        np.testing.assert_allclose(reference.confidence[seen][edge], (cosine * footprint)[edge], atol=1e-7)
+        np.testing.assert_array_equal(alternate.color, reference.color)
+        np.testing.assert_array_equal(alternate.confidence, reference.confidence)
+
     def test_surface_behind_an_occluder_receives_no_color_from_it(self):
         head = _make_synthetic_head_asset()
         n = len(head.v_template)

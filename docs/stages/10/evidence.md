@@ -1,5 +1,7 @@
 # Stage 10 evidence
 
+> The earlier real-footage results are withdrawn from acceptance evidence. A new subject-authorized evaluation is pending. The synthetic results and historical review remain recorded. See [Stage 12 evidence](../12/evidence.md).
+
 Implementation commits on GitHub: `0f655dbb581e00ea4cd4e130d1bd14b4e4390d17` (restricted local head and mapping), `c20a1cd` (install-all and held-out protocol) and `566b16b` (fourth-review fixes) and `299661a` (landmark-only initialization, 10x6 and 50x10 reporting). The equivalent local commit is `5874c5a758ba4d862d855916869d6dd35f47e09d` on `stage/10-unblock-local`. The isolated checkout began from the verified tree of published commit `bd0d0e66c06360c57a51762c95f0cb5bb554ff9a`. The local import commit `3cd312c84d43fda4cc390afd1af3187b8be66de9` preserves the tree, not the published commit ancestry.
 
 ## Results

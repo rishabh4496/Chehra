@@ -16,8 +16,7 @@ import numpy as np
 import calibration as cal
 import evaluate_multiview as ev
 import texture as tx
-import re
-from model_security import VerificationError, bounded_read, unique_json
+from model_security import VerificationError
 
 COMPONENTS = (10, 6)  # fixed before any texture result: the 50x10 shape is implausible (Stage 10 and 11 evidence)
 MIN_CONFIDENCE = 0.3  # held-out pixels are scored only where training views saw the surface well
@@ -26,35 +25,14 @@ MIN_CONFIDENCE = 0.3  # held-out pixels are scored only where training views saw
 REQUIRED_OPERATION = "persistent_texture_identity"
 
 
-def subject_authorization(config):
-    """The subject's own recorded authorization (docs/consent.md step 2), bound to the video hash.
-
-    It is still a file the operator supplies and cannot prove identity; it makes the scope explicit and refuses
-    owner-only declarations. Checked before any media is decoded."""
-    cfg = unique_json(bounded_read(config, 16384))
-    auth = cfg.get("subject_authorization")
-    if not isinstance(auth, dict):
-        raise ValueError("a recorded subject authorization is required for a persistent texture identity")
-    if auth.get("authorized_by") != "subject":
-        raise ValueError("the authorization must come from the depicted subject, not only the operator")
-    for key in ("subject_reference", "purpose"):
-        if not isinstance(auth.get(key), str) or not auth[key].strip():
-            raise ValueError(f"subject authorization needs a non-empty {key}")
-    if not isinstance(auth.get("date"), str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", auth["date"]):
-        raise ValueError("subject authorization needs a YYYY-MM-DD date")
-    ops = auth.get("permitted_operations")
-    if not isinstance(ops, list) or REQUIRED_OPERATION not in ops:
-        raise ValueError(f"subject authorization does not permit {REQUIRED_OPERATION}")
-    if not re.fullmatch(r"[0-9a-f]{64}", str(auth.get("video_sha256"))) or auth["video_sha256"] != cfg.get("video_sha256"):
-        raise ValueError("subject authorization is not bound to this video")
-    return auth
-
-
 def private_output(out):
     """Images and identities hold a likeness: write them outside the repository or under its ignored .cache."""
     resolved = out.resolve()
-    if resolved.is_relative_to(ROOT.resolve()) and not resolved.is_relative_to((ROOT / ".cache").resolve()):
+    root = ROOT.resolve()
+    if resolved.is_relative_to(root) and not resolved.is_relative_to(root / ".cache"):
         raise ValueError("output must be outside the repository or under .cache")
+    if resolved.exists():
+        raise ValueError("output directory already exists; choose a new directory for each evaluation")
     return resolved
 
 
@@ -119,10 +97,11 @@ def save_png(path, rgb):
 
 def run(config, head, task, signature, signers, out):
     out = private_output(out)
-    auth = subject_authorization(config)
-    cfg, pin, full, frames, samples, train, held, intr = ev.prepare(config, head, task, signature, signers)
+    cfg, pin, full, frames, samples, train, held, intr = ev.prepare(
+        config, head, task, signature, signers, required_operation=REQUIRED_OPERATION)
+    auth = cfg["subject_authorization"]
     asset = full.with_components(*COMPONENTS)
-    out.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True)
     head_sha = ev.sha256(head)
     start = time.perf_counter()
     fit = cal.fit_multiview(asset, [s[4] for s in train], intr, [ev.initial_camera(asset, s, intr) for s in train],
@@ -150,7 +129,8 @@ def run(config, head, task, signature, signers, out):
     ext, expr = poses[0]
     a = tx.render(asset, fit.shape, expr, texture, intr, ext)
     b = tx.render(asset, shape2, expr, texture2, intr, ext)
-    reload_identical = all(np.array_equal(a[k], b[k]) for k in a)
+    if not all(np.array_equal(a[k], b[k]) for k in a):
+        raise ValueError("render changed after reloading the saved identity")
     return {"components": {"shape": COMPONENTS[0], "expression": COMPONENTS[1]},
             "train_sample_indices": [s[0] for s in train], "held_out_sample_indices": [s[0] for s in held],
             "frame_size": [intr.width, intr.height], "atlas_size": texture.atlas.size,
@@ -161,7 +141,7 @@ def run(config, head, task, signature, signers, out):
             "exposure_gains": np.round(texture.gains, 3).tolist(),
             "timing_seconds": {"fit": round(fit_seconds, 2), "fuse": round(fuse_seconds, 2)},
             "held_out": results, "min_scored_confidence": MIN_CONFIDENCE,
-            "identity": {"reload_render_identical": reload_identical,
+            "identity": {"reload_render_identical": True,
                          "data_sha256": json.loads((out / "identity/identity.json").read_text())["data_sha256"]},
             "private_output_sha256": outputs, "gaussian_avatar": "BLOCKED: PyTorch and gsplat not approved or installed",
             "head_sha256": head_sha, "task_sha256": pin["sha256"],
@@ -171,7 +151,8 @@ def run(config, head, task, signature, signers, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("config", "head", "task", "signature", "signers", "out"):
-        parser.add_argument("--" + name, type=Path, required=True)
+        parser.add_argument("--" + name, type=Path, required=True,
+                            help="New private output directory" if name == "out" else None)
     args = parser.parse_args()
     try:
         print(json.dumps(run(args.config, args.head, args.task, args.signature, args.signers, args.out),

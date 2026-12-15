@@ -166,7 +166,7 @@ def fuse_texture(asset: cal.ParametricHeadAsset, shape: np.ndarray, views: Seque
         if img.shape != (view.intrinsics.height, view.intrinsics.width, 3) or img.dtype != np.uint8:
             raise cal.CalibrationError("Each view image must be uint8 (H, W, 3) matching its intrinsics")
         verts = cal.deform_vertices(asset, shape, view.expression)
-        depth, _, _ = rasterize(verts, asset.faces, view.intrinsics, view.extrinsics)
+        depth, face_id, _ = rasterize(verts, asset.faces, view.intrinsics, view.extrinsics)
         tri = verts[asset.faces[tf]]
         points = np.einsum("nk,nkd->nd", tb, tri)
         rot = view.extrinsics.rotation_matrix()
@@ -178,10 +178,16 @@ def fuse_texture(asset: cal.ParametricHeadAsset, shape: np.ndarray, views: Seque
         px, py = np.round(uv[:, 0]).astype(np.int64), np.round(uv[:, 1]).astype(np.int64)
         inb = ok & (px >= 0) & (px < view.intrinsics.width) & (py >= 0) & (py < view.intrinsics.height)
         vis = np.zeros(len(tf), dtype=bool)
-        vis[inb] = z[inb] <= depth[py[inb], px[inb]] + depth_tolerance_m
-        w = np.where(vis & (cos > cal.MIN_VISIBLE_COS), cos, 0.0)
-        samples.append(bilinear(srgb_to_linear(img), uv[:, 0], uv[:, 1]).astype(np.float32))
-        weights.append(w)
+        nearest = (py[inb], px[inb])
+        winner = face_id[nearest]
+        vis[inb] = (winner >= 0) & (z[inb] <= depth[nearest] + depth_tolerance_m)
+        covered = face_id >= 0
+        masked = np.dstack((srgb_to_linear(img) * covered[..., None], covered))
+        sample = bilinear(masked, uv[:, 0], uv[:, 1])
+        coverage = sample[:, 3]
+        # Ignore background corners of the bilinear footprint and downweight partial coverage.
+        samples.append((sample[:, :3] / np.maximum(coverage, 1e-12)[:, None]).astype(np.float32))
+        weights.append(np.where(vis & (cos > cal.MIN_VISIBLE_COS), cos * coverage, 0.0))
     samples, weights = np.stack(samples), np.stack(weights)  # (V, T, 3), (V, T)
     genuine = np.array([v.genuine for v in views])
 

@@ -3,8 +3,11 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import subprocess
 import sys
+import tempfile
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -106,23 +109,70 @@ def initial_camera(asset, sample, intr, use=None):
     return cal.CameraExtrinsics(cal.matrix_to_rodrigues(rot), t)
 
 
-def prepare(config, head, task, signature, signers):
-    """Consent, signed pins, decoded frames, landmark samples and the train/held-out split, shared by evaluators."""
+FITTING_OPERATION = "local_fitting_evaluation"
+MAX_VIDEO_BYTES = 4 * 1024**3
+
+
+def read_consent(config, required_operation):
+    """Validate one private config snapshot before opening media. This record cannot authenticate the subject."""
     cfg = unique_json(bounded_read(config, 16384))
-    if (cfg.get("consent") is not True or cfg.get("scope") != "local_fitting_evaluation"
+    if (not isinstance(cfg, dict) or cfg.get("consent") is not True or cfg.get("scope") != FITTING_OPERATION
             or cfg.get("same_subject_confirmed") is not True):
         raise ValueError("explicit local fitting consent and same-subject confirmation required")
-    video = Path(cfg["video"])
+    auth = cfg.get("subject_authorization")
+    if not isinstance(auth, dict) or auth.get("authorized_by") != "subject":
+        raise ValueError("a recorded subject authorization is required")
+    if auth.get("revoked", False) is not False:
+        raise ValueError("the recorded subject authorization is revoked")
+    for key in ("subject_reference", "purpose"):
+        if not isinstance(auth.get(key), str) or not auth[key].strip():
+            raise ValueError(f"subject authorization needs a non-empty {key}")
+    recorded_date = auth.get("date")
+    if not isinstance(recorded_date, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", recorded_date):
+        raise ValueError("subject authorization needs a YYYY-MM-DD date")
+    date.fromisoformat(recorded_date)
+    ops = auth.get("permitted_operations")
+    if not isinstance(ops, list) or required_operation not in ops:
+        raise ValueError(f"subject authorization does not permit {required_operation}")
+    video_hash = cfg.get("video_sha256")
+    if (not isinstance(video_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", video_hash)
+            or auth.get("video_sha256") != video_hash):
+        raise ValueError("subject authorization is not bound to this video")
+    if not isinstance(cfg.get("video"), str) or not cfg["video"].strip():
+        raise ValueError("the consent record needs a video path")
+    return cfg
+
+
+def snapshot_video(video, snapshot, expected_hash):
     info = regular_stat(video)
-    if info is None or info.st_size > 4 * 1024**3 or sha256(video) != cfg.get("video_sha256"):
-        raise ValueError("video missing, oversized or hash mismatch")
-    registry = models.load(signature=signature, allowed_signers=signers, require_signature=True)
-    pin = models.pick(registry, ["mediapipe-face-landmarker"])[0]
-    task_bytes = bounded_read(task, pin["size"])
-    if len(task_bytes) != pin["size"] or hashlib.sha256(task_bytes).hexdigest() != pin["sha256"]:
-        raise ValueError("face landmarker does not match signed pin")
-    full = cal.load_approved_flame_asset(asset_path=head, signature=signature, allowed_signers=signers)
-    frames = sample_frames(video)
+    if info is None or not 0 < info.st_size <= MAX_VIDEO_BYTES:
+        raise ValueError("video missing, empty or oversized")
+    digest = hashlib.sha256()
+    size = 0
+    with video.open("rb") as source, snapshot.open("xb") as target:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            size += len(chunk)
+            if size > MAX_VIDEO_BYTES:
+                raise ValueError("video oversized")
+            digest.update(chunk)
+            target.write(chunk)
+    if not size or digest.hexdigest() != expected_hash:
+        raise ValueError("video hash mismatch")
+
+
+def prepare(config, head, task, signature, signers, *, required_operation=FITTING_OPERATION):
+    """Read consent and model pins, then sample the same video bytes whose hash was verified."""
+    cfg = read_consent(config, required_operation)
+    with tempfile.TemporaryDirectory(prefix="chehra-video-") as directory:
+        snapshot = Path(directory) / "input.video"
+        snapshot_video(Path(cfg["video"]), snapshot, cfg["video_sha256"])
+        registry = models.load(signature=signature, allowed_signers=signers, require_signature=True)
+        pin = models.pick(registry, ["mediapipe-face-landmarker"])[0]
+        task_bytes = bounded_read(task, pin["size"])
+        if len(task_bytes) != pin["size"] or hashlib.sha256(task_bytes).hexdigest() != pin["sha256"]:
+            raise ValueError("face landmarker does not match signed pin")
+        full = cal.load_approved_flame_asset(asset_path=head, signature=signature, allowed_signers=signers)
+        frames = sample_frames(snapshot)
     samples = collect(frames, task_bytes)
     if len(samples) < 5:
         raise ValueError(f"need five distinct single-face samples, got {len(samples)}")
@@ -167,7 +217,9 @@ def run(config, head, task, signature, signers):
                          "template fit, so it does not shrink with yaw and does not depend on the shape scored."),
             "intrinsics": "fixed heuristic",
             "head_sha256": sha256(head), "video_sha256": cfg["video_sha256"],
-            "task_sha256": pin["sha256"], "consent": "owner-confirmed local fitting and evaluation"}
+            "task_sha256": pin["sha256"],
+            "consent": {"authorized_by": "subject", "date": cfg["subject_authorization"]["date"],
+                        "operation": FITTING_OPERATION}}
 
 
 def split_views(samples, held_count=2, min_train_span_deg=15.0, min_gap_deg=5.0):
