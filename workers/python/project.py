@@ -21,6 +21,7 @@ import shutil
 import sqlite3
 import stat
 import struct
+import subprocess
 import sys
 import time
 import uuid
@@ -702,6 +703,31 @@ PREF_TYPES = {"reopen_last": bool, "reduced_motion": bool}
 PREF_CHOICES = {"theme": ("dark", "light"), "density": ("studio", "compact")}
 
 
+_VIDEO_GLOB = "*.mp4 *.mov *.mkv *.avi *.webm *.m4v"
+_IMAGE_GLOB = "*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff"
+PICK_FILTERS = {
+    "any": [],
+    "video": [["Video", _VIDEO_GLOB]],
+    "image": [["Images", _IMAGE_GLOB]],
+    "media": [["Images and video", f"{_IMAGE_GLOB} {_VIDEO_GLOB}"]],
+    "faceset": [["Chehra identity", "*.faceset3d"]],
+}
+PICK_SCRIPT = """
+import json, sys, tkinter
+from tkinter import filedialog
+kind, title, types = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+root = tkinter.Tk()
+root.withdraw()
+root.attributes("-topmost", True)
+if kind == "folder":
+    picked = filedialog.askdirectory(parent=root, title=title, mustexist=True)
+else:
+    picked = filedialog.askopenfilename(parent=root, title=title, filetypes=[*map(tuple, types), ("All files", "*.*")])
+root.destroy()
+sys.stdout.write(json.dumps(picked or ""))
+"""
+
+
 def app_home() -> Path:
     override = os.environ.get("CHEHRA_HOME")
     if override:
@@ -860,6 +886,36 @@ class Service:
     def op_project_media(self, after=0) -> dict:
         return self._need().media_page(after)
 
+    def op_system_pick_path(self, kind="file", accept="any", title="") -> dict:
+        if kind not in ("file", "folder") or accept not in PICK_FILTERS or not isinstance(title, str) or len(title) > 120:
+            raise ProjectError("invalid_argument", "Unsupported file dialog request.")
+        unavailable = ProjectError("picker_unavailable", "The file dialog could not open. Type or paste the full path instead.")
+        try:
+            # Separate process: Tk must own its main thread, and the bridge serves requests from worker threads.
+            out = subprocess.run(
+                [sys.executable, "-I", "-c", PICK_SCRIPT, kind, title or "Choose", json.dumps(PICK_FILTERS[accept])],
+                capture_output=True, text=True, timeout=1800,
+            )
+            picked = json.loads(out.stdout or '""') if out.returncode == 0 else None
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            raise unavailable from None
+        if not isinstance(picked, str):
+            raise unavailable
+        return {"path": str(Path(picked)) if picked else None}
+
+    def op_system_reveal(self, rel_path) -> dict:
+        root = self._need().root.resolve()
+        target = (root / rel_path).resolve() if isinstance(rel_path, str) and rel_path.strip() else None
+        if target is None or not target.is_relative_to(root) or not target.exists():
+            raise ProjectError("not_found", "That file is not in this project.")
+        if sys.platform == "win32":
+            subprocess.Popen(["explorer", f"/select,{target}"])
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", str(target)])
+        else:
+            subprocess.Popen(["xdg-open", str(target.parent)])
+        return {"path": str(target)}
+
     def op_project_thumbnail(self, sha256) -> dict:
         return {"data_url": self._need().thumbnail(sha256)}
 
@@ -983,6 +1039,10 @@ class Service:
     def op_studio_process_video(self, media_sha256, max_frames=24, consent_confirmed=False) -> dict:
         import studio_ops
         return studio_ops.process_video(self.home, self._need(), media_sha256=media_sha256, max_frames=max_frames, consent_confirmed=consent_confirmed)
+
+    def op_studio_render_full(self, media_sha256, rel_path, codec="h264-mp4", height=720, consent_confirmed=False) -> dict:
+        import studio_ops
+        return studio_ops.render_full(self.home, self._need(), media_sha256=media_sha256, rel_path=rel_path, codec=codec, height=height, consent_confirmed=consent_confirmed)
 
     def op_studio_timeline_state(self) -> dict:
         import studio_ops

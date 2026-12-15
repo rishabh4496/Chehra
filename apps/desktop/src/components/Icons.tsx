@@ -99,8 +99,25 @@ export function IconShield(props: IconProps) {
   );
 }
 
+export function IconCheck(props: IconProps) {
+  return (
+    <SvgBase {...props}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </SvgBase>
+  );
+}
+
 export function ViewIcon({ id, size = 16 }: { id: WorkspaceViewId; size?: number }) {
   switch (id) {
+    case "studio":
+      return (
+        <SvgBase size={size}>
+          <circle cx="6" cy="6" r="2.5" />
+          <circle cx="6" cy="18" r="2.5" />
+          <path d="M6 8.5v7" />
+          <path d="M11 6h10M11 18h10M11 12h7" />
+        </SvgBase>
+      );
     case "dashboard":
       return (
         <SvgBase size={size}>

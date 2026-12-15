@@ -562,3 +562,172 @@ def render_corneal_and_oral_overlay(
             patch = out[my0:my1 + 1, mx0:mx1 + 1]
             patch[inside] = patch[inside] * 0.35 + np.array([0.04, 0.015, 0.015]) * 0.65
     return out
+
+
+# ------------------------------------------------------------------ Driving-video head tracking (MediaPipe Face Landmarker)
+
+# MediaPipe's face-geometry pipeline fits its pose matrix against a perspective camera with this vertical FOV
+# (checked: the matrix origin projects onto the landmark centroid of a real face to within a few pixels).
+MEDIAPIPE_VFOV_DEG = 63.0
+_GL_TO_CV = np.diag([1.0, -1.0, -1.0])  # OpenGL camera (+y up, looks down -z) -> OpenCV camera (+y down, +z forward)
+TRACKING_BACKEND = "mediapipe-face-landmarker"
+MIN_FACE_PRESENCE = 0.5  # landmarker drops faces below this; it is the confidence floor of any returned face
+
+
+@dataclass(frozen=True)
+class HeadObservation:
+    """Head pose and expression measured from one video frame."""
+
+    extrinsics: cal.CameraExtrinsics  # rig space (meters, +y up, face toward +z) -> OpenCV camera of mediapipe_intrinsics()
+    yaw_deg: float
+    pitch_deg: float
+    jaw_open: float
+    blink_left: float
+    blink_right: float
+    bbox_xywh: tuple[float, float, float, float]  # normalized image coordinates
+
+
+def mediapipe_intrinsics(width: int, height: int) -> cal.CameraIntrinsics:
+    f = (height * 0.5) / math.tan(math.radians(MEDIAPIPE_VFOV_DEG * 0.5))
+    return cal.CameraIntrinsics(f, f, width * 0.5, height * 0.5, width, height)
+
+
+def head_observation_from_mediapipe(matrix: np.ndarray, blendshapes: dict[str, float], landmarks_xy: np.ndarray) -> HeadObservation:
+    """Convert a Face Landmarker result (canonical-face cm -> OpenGL camera matrix, ARKit blendshapes) to rig terms."""
+    m = cal.ensure_finite(np.asarray(matrix, dtype=np.float64), "face_matrix")
+    xy = cal.ensure_finite(np.asarray(landmarks_xy, dtype=np.float64), "landmarks_xy")
+    if m.shape != (4, 4) or xy.ndim != 2 or xy.shape[1] != 2 or len(xy) == 0:
+        raise PerformanceError("Face Landmarker result has an unexpected shape")
+    u, _, vt = np.linalg.svd(m[:3, :3])
+    rot = u @ vt
+    if np.linalg.det(rot) <= 0 or m[2, 3] >= 0:
+        raise PerformanceError("Face transform is not a proper pose in front of the camera")
+    # shortcut: rig origin is taken as MediaPipe's canonical-face origin (no depth offset); calibrate per head asset if parallax shows at large yaw.
+    ext = cal.CameraExtrinsics(cal.matrix_to_rodrigues(_GL_TO_CV @ rot), _GL_TO_CV @ m[:3, 3] / 100.0)
+    fwd = rot[:, 2]
+    yaw = math.degrees(math.atan2(float(fwd[0]), float(fwd[2])))  # positive toward image-right, as capture.pose
+    pitch = math.degrees(math.asin(max(-1.0, min(1.0, float(fwd[1])))))
+    lo, hi = xy.min(axis=0), xy.max(axis=0)
+
+    def score(name: str) -> float:
+        v = float(blendshapes.get(name, 0.0))
+        return float(np.clip(v, 0.0, 1.0)) if math.isfinite(v) else 0.0
+
+    return HeadObservation(ext, yaw, pitch, score("jawOpen"), score("eyeBlinkLeft"), score("eyeBlinkRight"),
+                           (float(lo[0]), float(lo[1]), float(hi[0] - lo[0]), float(hi[1] - lo[1])))
+
+
+def tracked_frame_from_observation(
+    asset: cal.ParametricHeadAsset,
+    shape: np.ndarray,
+    frame_index: int,
+    pts_s: float,
+    obs: HeadObservation | None,
+    confidence: float,
+    reason: str | None,
+    *,
+    min_confidence: float = 0.5,
+) -> TrackedPerformanceFrame:
+    """Measured frame -> TrackedPerformanceFrame. No observation yields an unlocked fallback frame, never invented motion."""
+    n_expr = asset.exprdirs.shape[2]
+    if obs is None:
+        ext = cal.CameraExtrinsics(np.array([math.pi, 0.0, 0.0]), np.array([0.0, 0.0, 0.55]))  # unused: compositor keeps the original frame
+        return TrackedPerformanceFrame(
+            frame_index, pts_s, 0, False, False, True, 0.0, ext, np.zeros(n_expr, dtype=np.float64),
+            EyeState(0.0, 0.0, 0.0, 0.0, uncertainty=1.0), OralCavityState(0.0, True, False, False, 0.0, 0.0),
+            reason=reason or "No face detected in frame",
+        )
+    expr = np.zeros(n_expr, dtype=np.float64)
+    if n_expr >= 1:  # same rig convention as viewport_render: [0] jaw open, [1] blink
+        expr[0] = obs.jaw_open
+    if n_expr >= 2:
+        expr[1] = 0.5 * (obs.blink_left + obs.blink_right)
+    expr, eye, oral = clamp_anatomy_and_expression(
+        asset, shape, expr, jaw_open=obs.jaw_open, blink_left=obs.blink_left, blink_right=obs.blink_right,
+        gaze_yaw_rad=0.0, gaze_pitch_rad=0.0,
+    )
+    conf = float(np.clip(confidence, 0.0, 1.0))
+    low = conf < min_confidence
+    return TrackedPerformanceFrame(
+        frame_index, pts_s, 0, True, False, low, round(conf, 4), obs.extrinsics, expr, eye, oral,
+        reason=(reason or f"Face detection confidence {conf:.2f} below {min_confidence:.2f}") if low else reason,
+    )
+
+
+class MediaPipeHeadTracker:
+    """Per-frame head pose, jaw and blinks from the approved MediaPipe Face Landmarker, confirmed by its face detector."""
+
+    backend = TRACKING_BACKEND
+
+    def __init__(self, landmarker_model: bytes, detector_model: bytes, *, max_faces: int = 3) -> None:
+        import mediapipe as mp
+
+        vis = mp.tasks.vision
+        mode = vis.RunningMode.VIDEO
+        self._mp = mp
+        self._landmarker = vis.FaceLandmarker.create_from_options(vis.FaceLandmarkerOptions(
+            base_options=mp.tasks.BaseOptions(model_asset_buffer=landmarker_model), running_mode=mode,
+            num_faces=max_faces, min_face_presence_confidence=MIN_FACE_PRESENCE,
+            output_facial_transformation_matrixes=True, output_face_blendshapes=True))
+        self._detector = vis.FaceDetector.create_from_options(vis.FaceDetectorOptions(
+            base_options=mp.tasks.BaseOptions(model_asset_buffer=detector_model), running_mode=mode))
+        self._last_ms = -1
+        self._prev_box: tuple[float, float, float, float] | None = None
+        self._pose_filter = OneEuroFilter(min_cutoff=1.5, beta=0.12)
+
+    def close(self) -> None:
+        self._landmarker.close()
+        self._detector.close()
+
+    def __enter__(self) -> "MediaPipeHeadTracker":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def observe(self, rgb_u8: np.ndarray, pts_s: float) -> tuple[HeadObservation | None, float, str | None]:
+        """Return (observation or None, detection confidence, reason)."""
+        ms = max(self._last_ms + 1, int(round(pts_s * 1000.0)))  # VIDEO mode needs strictly increasing timestamps
+        self._last_ms = ms
+        h, w = rgb_u8.shape[:2]
+        image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb_u8))
+        res = self._landmarker.detect_for_video(image, ms)
+        dets = self._detector.detect_for_video(image, ms).detections
+        cands: list[HeadObservation] = []
+        for i, lms in enumerate(res.face_landmarks):
+            if i >= len(res.facial_transformation_matrixes) or i >= len(res.face_blendshapes):
+                continue
+            try:
+                cands.append(head_observation_from_mediapipe(
+                    res.facial_transformation_matrixes[i],
+                    {c.category_name: c.score for c in res.face_blendshapes[i]},
+                    np.array([(pt.x, pt.y) for pt in lms], dtype=np.float64)))
+            except (PerformanceError, cal.CalibrationError):
+                continue
+        if not cands:
+            self._prev_box = None
+            self._pose_filter.reset()
+            return None, 0.0, "No face detected in frame"
+        # Keep following the same face; on first lock take the largest one.
+        prev = self._prev_box
+        if prev is not None and max(_bbox_iou(prev, c.bbox_xywh) for c in cands) > 0.1:
+            obs = max(cands, key=lambda c: _bbox_iou(prev, c.bbox_xywh))
+        else:
+            obs = max(cands, key=lambda c: c.bbox_xywh[2] * c.bbox_xywh[3])
+        self._prev_box = obs.bbox_xywh
+
+        conf = 0.0
+        for d in dets:
+            b = d.bounding_box
+            box = (b.origin_x / w, b.origin_y / h, b.width / w, b.height / h)
+            if d.categories and math.isfinite(d.categories[0].score) and _bbox_iou(box, obs.bbox_xywh) >= 0.3:
+                conf = max(conf, float(d.categories[0].score))
+        reason = None
+        if conf <= 0.0:  # landmarks still passed the landmarker's own presence check
+            conf = MIN_FACE_PRESENCE
+            reason = f"Face detector did not confirm; confidence is the landmarker presence floor {MIN_FACE_PRESENCE:.2f}"
+
+        rot_cv = obs.extrinsics.rotation_matrix()
+        pose = self._pose_filter(pts_s, np.concatenate([cal.matrix_to_rodrigues(_GL_TO_CV @ rot_cv), obs.extrinsics.tvec]))
+        smooth = cal.CameraExtrinsics(cal.matrix_to_rodrigues(_GL_TO_CV @ cal.rodrigues_to_matrix(pose[:3])), pose[3:])
+        return HeadObservation(smooth, obs.yaw_deg, obs.pitch_deg, obs.jaw_open, obs.blink_left, obs.blink_right, obs.bbox_xywh), conf, reason

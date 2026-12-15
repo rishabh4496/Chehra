@@ -12,7 +12,7 @@ import tempfile
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Literal, Sequence
+from typing import Callable, Iterator, Literal, Sequence
 
 import numpy as np
 
@@ -306,6 +306,30 @@ def decode_video_frames(video_path: Path, *, max_frames: int = 300, ffmpeg_bin: 
     return out_frames, pts
 
 
+def iter_video_frames(video_path: Path, width: int, height: int, *, ffmpeg_bin: str = "ffmpeg") -> Iterator[np.ndarray]:
+    """Stream every decoded frame scaled to width x height; passthrough keeps one output frame per source frame (VFR)."""
+    if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+        raise ExportError("Decode dimensions must be positive integers")
+    p = Path(video_path)
+    _reject_links(p)
+    if not p.is_file():
+        raise ExportError("Input video does not exist")
+    proc = subprocess.Popen(
+        [ffmpeg_bin, "-nostdin", "-v", "error", "-i", str(p.resolve()), "-map", "0:v:0", "-an",
+         "-vf", f"scale={width}:{height}", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    n = width * height * 3
+    try:
+        assert proc.stdout is not None
+        while len(buf := proc.stdout.read(n)) == n:
+            yield np.frombuffer(buf, dtype=np.uint8).reshape(height, width, 3)
+    finally:
+        proc.kill()
+        proc.wait()
+        proc.stdout.close()  # type: ignore[union-attr]
+
+
 def _probe_audio_source(audio_path: Path, ffprobe_bin: str) -> str:
     """Validate audio_source upfront and return its codec_name."""
     _reject_links(audio_path)
@@ -378,7 +402,8 @@ def _encode_segment(
         extra_rate_args = ["-fps_mode", "passthrough", "-video_track_timescale", "1000"] if cfg.codec != "prores-mov" else ["-fps_mode", "passthrough"]
 
     cmd = [
-        ffmpeg_bin, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+        # -loglevel error keeps unread stderr small; encoder chatter (x265) otherwise fills the pipe and deadlocks stdin writes.
+        ffmpeg_bin, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-s", f"{cfg.width}x{cfg.height}", "-r", input_rate,
         "-i", "pipe:0",
         "-vf", ",".join(vf_parts),
@@ -387,7 +412,7 @@ def _encode_segment(
         "-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-colorspace", "bt709",
         str(tmp_seg),
     ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         assert proc.stdin is not None
         for fr in frames:
