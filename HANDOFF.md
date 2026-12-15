@@ -1,14 +1,9 @@
-# Stage 03 handoff
+# Stage 04 handoff
 
-**COMPLETE. Review APPROVED** by Opus High, the preferred reviewer (Claude Opus 5.5, separate session). See [review.md](docs/stages/03/review.md).
+**BLOCKED. Independent review pending.** Preferred reviewer Sonnet Medium.
 
-- Follow-ups carried forward:
-  - Rollback protection for older signed manifests, by Stage 36.
-  - Signed-by-default library loading, before any non-CLI caller.
-  - Rejecting ZIP prefix bytes (low).
-
-- Owner Sol 6.2 High. Branch `stage/03-supply-chain`. Worktree `G:\workspace\Chehra-stage03`. Approved baseline `8965765ada4ca835155e9f8a0c6af59a192b6826`.
-- Implementation commit: `9e724c5f7844bf0ca70ae1f8eaceb685fa5eaab5`. Review it together with the current handoff commit.
-- Read [STAGE_CURRENT.md](STAGE_CURRENT.md), [evidence.md](docs/stages/03/evidence.md) and [audit.md](docs/stages/03/audit.md). Re-run both suites and inspect signature trust, local import, HTTP range, archive and raw tensor boundaries.
-- Production installation requires an owner-provisioned release signature and trusted signers file. Test keys were temporary. No production signing identity or signature was issued.
-- Syft and OSV-Scanner were unavailable. Review the manual inventory and scan limitation. Stage 04 requires independent approval first.
+- Owner Sol 6.2 High. Branch `stage/04-foundation`. Worktree `G:\workspace\Chehra-stage04`.
+- Approved Stage 03 review is on GitHub at `9b25208463b4f4ff90cba936ab6bb7bc5d7d91fd`. Its five changed records were imported into the local checkout and committed as the Stage 04 baseline.
+- Read [evidence](docs/stages/04/evidence.md) and [dependency audit](docs/stages/04/dependencies.md). Rust and Python IPC tests pass locally.
+- Resolve and review the desktop npm and Tauri Cargo lockfiles on a host with registry access. Run the complete clean-clone build and Windows CI, including the OSV and secret scans. Record results and obtain independent approval.
+- Stage 03 carried forward signed-by-default library loading before an in-app installer caller, rollback protection by Stage 36 and ZIP prefix rejection. This stage adds no installer caller.

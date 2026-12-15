@@ -1,0 +1,9 @@
+[package]
+name = "chehra-supervisor"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+chehra-contracts = { path = "../../packages/contracts" }
+serde_json = "=1.0.149"
