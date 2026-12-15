@@ -1,6 +1,6 @@
 # Stage 04 handoff
 
-**AWAITING_REVIEW (re-review).** Lockfiles committed, pins updated, local build and scans pass ([fix.md](docs/stages/04/fix.md)). Run CI on GitHub and use a reviewer other than the fixer.
+**AWAITING_REVIEW (re-review).** Lockfiles committed, pins updated, local build and scans pass ([fix.md](docs/stages/04/fix.md)). CI passed ([run](https://github.com/rishabh4496/Chehra/actions/runs/49516803748)). Use a reviewer other than the fixer.
 
 - Owner Sol 6.2 High. Branch `stage/04-foundation`. Worktree `G:\workspace\Chehra-stage04`.
 - Approved Stage 03 review is on GitHub at `9b25208463b4f4ff90cba936ab6bb7bc5d7d91fd`. Its five changed records were imported into the local checkout and committed as the Stage 04 baseline.

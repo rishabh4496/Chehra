@@ -9,9 +9,7 @@
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [
-    "CI has not run on GitHub; fresh-clone result is local only."
-  ],
+  "blockers": [],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
@@ -39,5 +37,10 @@
     "actual": null,
     "verdict": null,
     "previous": "CHANGES_REQUIRED at f89f23f (docs/stages/04/review.md)"
+  },
+  "ci": {
+    "run": "https://github.com/rishabh4496/Chehra/actions/runs/49516803748",
+    "commit": "4f6d131",
+    "conclusion": "success"
   }
 }

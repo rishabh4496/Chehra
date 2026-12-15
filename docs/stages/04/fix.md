@@ -29,9 +29,12 @@ Fix commit on `stage/04-foundation`, after the CHANGES REQUIRED review (`f89f23f
 
 `git clone` of commit `3210d5f` into an empty folder, then the CI steps in order (`npm ci`, frontend build, fmt, Clippy, Rust tests, desktop build, compileall, IPC, registry and charter suites, secret scan, dependency scan): all exited 0, 0 advisories. This is a local clone, not GitHub Actions.
 
+## GitHub Actions
+
+Run [49516803748](https://github.com/rishabh4496/Chehra/actions/runs/49516803748) on `4f6d131` (Windows runner) completed with conclusion **success**, with no failed steps. Run 2026-12-15. Earlier runs on `218cfaf` and `f89f23f` failed, as expected for the pre-fix code.
+
 ## Not verified
 
-- **CI has not run.** The workflow needs a push to GitHub. No claim of a green run is made.
 - The desktop app was built but not launched, so the TypeScript UI and the `check_protocol` command were not exercised in a window. Accessibility is unverified beyond the source.
 - The advisory scan is a point-in-time snapshot.
 - Newer `vite` 8 and `tauri` 2.13 are untested by this project beyond the build and checks above.
