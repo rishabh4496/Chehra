@@ -6,3 +6,5 @@ Status **AWAITING_REVIEW**. Independent re-review required before Stage 10.
 - Read [STAGE_CURRENT.md](STAGE_CURRENT.md), [fix.md](docs/stages/09/fix.md), and [evidence.md](docs/stages/09/evidence.md).
 - Remaining limits outside repo/Git control: private owner fixtures for real-photograph threshold/pose calibration (`test_authorized_reference_review`), and non-hand occlusion (glasses/hair) pending approved segmentation weights.
 - Preferred reviewer: `Sonnet Medium` (Codex fallback authorized only if unavailable). Do not advance to Stage 10 until independent approval of `7607647` is recorded.
+
+Re-review recorded in [re-review.md](docs/stages/09/re-review.md): APPROVED WITH LIMITATIONS, no blocking findings, ten non-blocking findings. Owner decision pending on accepting a same-family reviewer before Stage 10.
