@@ -1,0 +1,56 @@
+{
+  "decoded_frames": 12,
+  "distinct_single_face_samples": 12,
+  "train": [
+    {
+      "sample_index": 8,
+      "yaw_deg": -1.1
+    },
+    {
+      "sample_index": 7,
+      "yaw_deg": -1.2
+    },
+    {
+      "sample_index": 10,
+      "yaw_deg": -3.6
+    }
+  ],
+  "train_inlier_nme_iod": 0.02278071682229559,
+  "train_rejected": 21,
+  "train_all_points_nme_iod": 0.03534358532085743,
+  "train_termination": "converged",
+  "held_out": [
+    {
+      "sample_index": 3,
+      "yaw_deg": -46.8,
+      "pitch_deg": 4.7,
+      "inlier_nme_iod": 0.04887063637991119,
+      "mean_px": 5.275155767981821,
+      "all_points_nme_iod": 0.11369238870062563,
+      "all_points_mean_px": 12.272094338355462,
+      "rejected": 23,
+      "termination": "converged"
+    },
+    {
+      "sample_index": 4,
+      "yaw_deg": -50.7,
+      "pitch_deg": 5.6,
+      "inlier_nme_iod": 0.05807119360826186,
+      "mean_px": 5.5231140598182895,
+      "all_points_nme_iod": 0.12725054044861522,
+      "all_points_mean_px": 12.102717464571484,
+      "rejected": 19,
+      "termination": "converged"
+    }
+  ],
+  "mean_held_out_inlier_nme_iod": 0.05347091499408652,
+  "components": {
+    "shape": 10,
+    "expression": 6
+  },
+  "intrinsics": "fixed heuristic",
+  "head_sha256": "3479d07e567c1e9b44ccc435f4505e0f1276c81f6e72cba775be2499ddfb9575",
+  "task_sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+  "consent": "owner-confirmed local fitting and evaluation",
+  "video_hash_record": "Retained in private local consent record"
+}

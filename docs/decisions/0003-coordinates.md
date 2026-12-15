@@ -30,4 +30,4 @@ Status: Stage 10 specification, aligned with [0001 — Local-first reconstructio
 ## Asset & Security Boundary
 
 - Production fitting accepts only an `approved`, SHA-256-pinned, signed asset from `registry/models.json` (`chehra-head`) converted out of unsafe `.pkl` into typed `safetensors` by `scripts/convert_chehra.py`; the loader reads only `.safetensors`.
-- Until `chehra-head` leaves `quarantined` status, production asset loading fails closed and only synthetic parametric fixtures may be used for calibration verification.
+- `chehra-head` is approved for local calibration only, with the FLAME Open restrictions recorded in the registry. Loading still requires an explicitly trusted signed manifest and the exact pinned bytes. See the [Stage 10 mapping and trust notes](../stages/10/mapping.md).

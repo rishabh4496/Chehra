@@ -1,30 +1,43 @@
-# Stage 10 evidence: camera calibration, bundle adjustment, and FLAME Open gate
+# Stage 10 evidence
 
-Stage 10 was started from approved Stage 09 (`007b34a1491ce0290fc1da3dd8fddcd206f4a372`) by **Gemini 4 Hydrogen (High)** (playbook owner `Luna 6 XHigh` unavailable in this session) on branch `stage/10-camera-fitting` in worktree `G:\workspace\Chehra-stage10`. Implementation commit: `d21e0b2c14378314c526ad46dfaf0731e7a9e84a`.
+Implementation commit `0f655dbb581e00ea4cd4e130d1bd14b4e4390d17` on GitHub. The equivalent local commit is `5874c5a758ba4d862d855916869d6dd35f47e09d` on `stage/10-unblock-local`. The isolated checkout began from the verified tree of published commit `bd0d0e66c06360c57a51762c95f0cb5bb554ff9a`. The local import commit `3cd312c84d43fda4cc390afd1af3187b8be66de9` preserves the tree, not the published commit ancestry.
 
-Status is **BLOCKED** pending external procurement and private real-view validation: `chehra-head` remains `quarantined` in [registry/models.json](../../../registry/models.json) (pinned to sha256 `3479d07e…`, 48,462,120 bytes, but not approved and not signed; see [chehra-head.md](chehra-head.md)), and held-out real-view human photographs are outside Git.
+## Results
 
-## What was built
+- Converted the owner-supplied numeric head without unpickling. SHA-256 `3479d07e567c1e9b44ccc435f4505e0f1276c81f6e72cba775be2499ddfb9575`, 48,462,120 bytes. Restricted academic pickles remain rejected.
+- Owner accepted FLAME Open restrictions for this derivative and confirmed local fitting/evaluation consent for all supplied subjects and one subject throughout the first 24 seconds of the video. No media, weights, private keys or consent files are committed.
+- Verified the exact registry with a temporary local development signer. Its private key was discarded. A trusted release signer has not been provisioned. See [mapping and trust](mapping.md).
+- [Local evaluation](evaluation.json) used the first 24 seconds, 12 sampled frames, 3 near-frontal training views and 2 turned held-out views. Shared shape was frozen for held-out fits. Intrinsics were fixed at a heuristic focal length, not measured calibration. The held-out fits optimized pose and expression using their own landmarks.
+- Held-out yaw −46.8° and −50.7° gave inlier NME/IOD 0.04887 and 0.05807. All-point NME/IOD was 0.11369 and 0.12725. Respectively 23 and 19 of 51 available landmarks were rejected. The inlier metrics exclude those points. This single-subject run does not establish anatomical accuracy, generalization or metric 3D recovery.
 
-- [0003-coordinates.md](../../decisions/0003-coordinates.md): Canonical coordinate conventions and units (right-handed world `+Y` up in meters, radians internally, OpenCV pinhole `+Y` down / `+Z` forward world-to-camera transform `[R | t]` with $\det(R) = +1$, MediaPipe normalized `[0, 1]^2` pixel mapping, and pickle-free asset boundary).
-- [calibration.py](../../../workers/python/calibration.py):
-  - `validate_rotation_matrix`, `project_to_so3`, `rodrigues_to_matrix`, `matrix_to_rodrigues`, and finite-value checks (mirrored reflections and `NaN`/`Inf` fail closed).
-  - `load_approved_flame_asset`: fail-closed loader bound to `models.load(..., require_signature=True)` and `models.pick(..., ["chehra-head"])`, explicitly rejecting `.pkl` pickle files and verifying signed `.safetensors` tensors via `model_security.load_tensor`.
-  - `fit_multiview`: two-phase IRLS Levenberg-Marquardt multi-view bundle adjustment with $SO(3)$ Lie-algebra tangent retraction, optimizing shared focal length, shared identity shape $\beta$, per-view pose $(\omega_v, t_v)$ and expression $\psi_v$, Huber robust landmark loss, soft silhouette contour loss, L2 regularization, outer outlier rejection, `freeze_shape` held-out evaluation, normalized landmark error (`nme_iod`), and per-vertex `compute_confidence_atlas` (unseen back-of-head vertices stay `0.0`).
-- [test_calibration.py](../../../tests/calibration/test_calibration.py): Tests Rodrigues round-trip and mirror rejection, fail-closed quarantined `chehra-head` + `.pkl` refusal + signed `.safetensors` load, and 5-view synthetic known-camera recovery with 2 injected gross outliers (`+38/-25`, `-30/+32` px), silhouette constraints, confidence atlas, and held-out novel view reprojection.
+## Validation
 
-## Observed synthetic recovery metrics & tests (all exit `0`)
+Commands used the pinned Stage 08 Python environment. Exit codes are actual local results.
 
-| Check | Result |
+| Command | Result |
 | --- | --- |
-| `python -B -m unittest discover -s tests/calibration -v` (Python 3.15.2 & pinned `.venv` NumPy 2.5.5) | 3 passed on both runtimes |
-| Synthetic 5-view recovery (`fx_init=845` → `fx_gt=920`, noisy landmarks + 2 gross outliers) | `fx_recovered = 920.578 px`, `shape_rmse = 0.00432`, `outliers = 2`, `nme_iod = 0.001805`, `mean_px = 0.1961 px`, `max_rot_deg = 0.1234°`, `max_trans_m = 0.00075 m`, `front_conf = 0.7209`, `back_conf = 0.0000` |
-| Synthetic held-out novel view (`+40°` yaw, `+12°` pitch, `freeze_shape=True`) | `held_nme_iod = 0.000394`, `held_mean_px = 0.0525 px` |
-| `tests/reference` / `tests/project` / `tests/ipc` / `tests/registry` / `tests/scheduler` / `tests/charter` | 36 / 36 (35 pass, 1 symlink skip) / 12 / 31 / 9 / 9 OK |
-| `python -m compileall -q scripts workers tests`, `scan_secrets.py`, `git diff --check` | Exit 0 |
+| `python scripts/convert_chehra.py <local-npz> <local-landmarks> <new-local-safetensors>` | 0, pin matched |
+| `python scripts/evaluate_multiview.py --config <private-config> --head <local-head> --task <pinned-task> --signature <local-signature> --signers <local-allowlist>` | 0 |
+| `CHEHRA_BUNDLE_DIR=<private-bundle> python -B -m unittest discover -s tests/calibration` | 0, 28 passed |
+| `python -B -m unittest discover -s tests/reference` | 0, 36 passed |
+| `python -B -m unittest discover -s tests/project` | 1 initially, junction creation denied by Windows sandbox. With existing `CHEHRA_TEST_ALLOW_MISSING_JUNCTION=1`, exit 0, 34 passed and 2 skipped |
+| `python -B -m unittest discover -s tests/ipc` | 0, 12 passed |
+| `python -B -m unittest discover -s tests/registry` | 0, 32 passed |
+| `python -B -m unittest discover -s tests/scheduler` | 0, 9 passed |
+| `python -B -m unittest discover -s tests/charter` | 0, 9 passed |
+| `python -m compileall -q scripts workers tests` | 0 |
+| `python scripts/scan_secrets.py` | 0 |
+| `python scripts/scan_dependencies.py` | 0, 459 locked packages, 0 findings |
+| `git diff --cached --check` | 0 after normalizing trailing whitespace in the license text |
 
-## Blockers & rollback
+The junction probe returned Windows “Access is denied.” Run the project suite on an unrestricted Windows runner to cover the skipped junction and symlink cases. No CI run or full desktop build was performed for this local change.
 
-1. `chehra-head` in `registry/models.json` is `quarantined` but now pinned (sha256 `3479d07e…`, 48,462,120 bytes) pending the owner's acceptance of the provider restrictions, a reviewed landmark mapping and a signed manifest. See [chehra-head.md](chehra-head.md).
-2. Held-out **real-view** reprojection requires private authorized captures (`CHEHRA_STAGE08_AUTHORIZED_CONFIG`). Token totals are `null`.
-3. Rollback: revert `d21e0b2c14378314c526ad46dfaf0731e7a9e84a` and the Stage 10 records commit (or remove worktree `G:\workspace\Chehra-stage10`) to return to `007b34a`.
+## Reproduction and limits
+
+The evaluator requires a private JSON consent record with `consent`, `scope` set to `local_fitting_evaluation`, `same_subject_confirmed`, `video` and `video_sha256`. Supply only consented media. The video hash is retained in the private record. The signer and head must be supplied explicitly. FFmpeg, FFprobe, NumPy, Pillow and the pinned MediaPipe runtime are required. The evaluator refuses missing consent, mismatched hashes, insufficient distinct views and insufficient yaw separation.
+
+The mapping is approximate, especially at profile angles. Sampling uses whole-frame difference hashes and does not establish identity. The owner confirmed the subject. The confidence atlas is a geometric visibility heuristic, not calibrated uncertainty. An independent reviewer must assess the mapping, validation and release trust before approval. No Stage 11 work was started.
+
+## Rollback
+
+Revert implementation commit `0f655dbb581e00ea4cd4e130d1bd14b4e4390d17` and the subsequent Stage 10 records commit. Remove the ignored local Stage 10 cache only if its private evidence is no longer needed. No owner source files were modified.

@@ -28,3 +28,5 @@ Stage 08 consent, ingestion and detector setup are documented in [Stage 08 evide
 Stage 09 capture quality, hand-occlusion check, pose bins and coverage planner are in [Stage 09 evidence](docs/stages/09/evidence.md) and [Stage 09 fix](docs/stages/09/fix.md).
 
 Stage 10 coordinates, bundle adjustment, synthetic recovery and FLAME Open gate are in [0003-coordinates.md](docs/decisions/0003-coordinates.md), [Stage 10 evidence](docs/stages/10/evidence.md), `workers/python/calibration.py`, and `tests/calibration/test_calibration.py`.
+
+Stage 10 local evaluation, mapping, trust boundary and remaining review gates are in [evidence](docs/stages/10/evidence.md), [mapping](docs/stages/10/mapping.md) and [evaluation](docs/stages/10/evaluation.json).

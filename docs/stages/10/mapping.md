@@ -1,0 +1,11 @@
+# Stage 10 landmark mapping and trust
+
+The adapter maps MediaPipe Face Mesh XY to dense105 positions 17–67 in iBUG order. Positions 0–16 and 68–104 have zero weight. They are never treated as observations. Nonfinite or off-image points have zero weight, and both outer eye corners are required. The weights indicate availability, not detector confidence.
+
+The ordered indices are in `MEDIAPIPE_IBUG_INNER` in `workers/python/calibration.py`. They were selected using the [pinned MediaPipe topology](https://github.com/google-ai-edge/mediapipe/blob/927e8cfc4fe82e31eb2428decdd2383944a5b7c6/mediapipe/python/solutions/face_mesh_connections.py) and checked against the [canonical face mesh](https://github.com/google-ai-edge/mediapipe/blob/927e8cfc4fe82e31eb2428decdd2383944a5b7c6/mediapipe/modules/face_geometry/data/canonical_face_model.obj). The source definitions are Apache-2.0. Only landmark indices are used here.
+
+An offline proper-rotation similarity alignment of the canonical mesh to the pinned head's corresponding 51 points gave RMS/IOD 0.08028. Mean distances were 10.27 mm for brows, 5.01 mm for nose, 6.11 mm for eyes and 5.07 mm for mouth. These are cross-template differences, not detector accuracy or proof of anatomical correspondence. The mapping needs independent review, especially around brows and occluded profile landmarks. No dynamic jaw contour is inferred.
+
+The head is an adaptation of FLAME 2023 Open. The owner explicitly accepted its content restrictions for local fitting on 2026-12-15. The registry and notices retain attribution, changes, restrictions and the [paper](https://doi.org/10.1145/3130800.3130813). This does not authorize redistribution or remove the provider's [terms](https://flame.is.tuebingen.mpg.de/modellicense.html).
+
+The local evaluation used a temporary Ed25519 development signer and verified the exact registry bytes with an explicit local allowlist. Its private key was discarded. The detached signature and allowlist are retained only in the ignored local cache. This is not a release signing identity. A release operator must provision and independently trust a release signer, sign the exact deployed manifest, and supply the signature and allowlist. Do not commit keys or weights. Any manifest byte change requires a new signature.

@@ -1,3 +1,7 @@
+# Historical asset audit
+
+This audit predates the local approval and mapping work. Current status is in [mapping and trust](mapping.md) and [Stage 10 evidence](evidence.md).
+
 # Stage 10: the Chehra head replaces the FLAME 2023 Open pickle
 
 Date 2026-12-15. The owner built `G:\test file\chehra` (a pure-NumPy adaptation of FLAME 2023 Open with its own landmark embeddings). `chehra-head` is now the Stage 10 asset. `flame-2023-open` stays in the registry as a provenance-only `rejected` entry that pins the upstream pickle bytes (a pickle is never installed). See [flame-assets.md](flame-assets.md) for the upstream audit.

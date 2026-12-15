@@ -2,16 +2,16 @@
   "schema_version": 1,
   "stage": "10",
   "status": "BLOCKED",
-  "review": "CHANGES_REQUIRED",
-  "commit": "d21e0b2c14378314c526ad46dfaf0731e7a9e84a",
+  "review": "PENDING",
+  "commit": "0f655dbb581e00ea4cd4e130d1bd14b4e4390d17",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
   "blockers": [
-    "chehra-head (owner adaptation of FLAME 2023 Open) is pinned but quarantined in registry/models.json: needs the owner's recorded acceptance of the provider's content restrictions, a reviewed MediaPipe-to-iBUG landmark mapping, and a signed manifest (no release key yet).",
-    "Held-out real-view reprojection requires private authorized captures (CHEHRA_STAGE08_AUTHORIZED_CONFIG) unavailable in this session."
+    "Independent review of the new mapping and real-view evidence is pending.",
+    "A trusted release signing identity and deployment allowlist have not been provisioned. Local development signature is verified only."
   ],
   "review_policy": {
     "codex_fallback_authorized": true,
@@ -20,7 +20,7 @@
   },
   "next_stage": "11",
   "advance_allowed": false,
-  "review_record": "docs/stages/10/review.md",
+  "review_record": null,
   "previous_stage": {
     "stage": "09",
     "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
@@ -30,50 +30,35 @@
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Gemini 4 Hydrogen (High)",
-    "path": "G:\\workspace\\Chehra-stage10",
-    "branch": "stage/10-camera-fitting"
+    "owner": "Codex",
+    "path": "G:\\workspace\\Chehra-stage10-unblock",
+    "branch": "stage/10-unblock-local"
   },
   "evidence": "docs/stages/10/evidence.md",
   "reviewer": {
     "preferred": "Opus High",
-    "actual": "Claude Sonnet 5.5 (effort unverified)",
-    "verdict": "CHANGES_REQUIRED",
-    "record": "docs/stages/10/review.md",
-    "hardening_commit": "c30da448c1ef8774d63b8960fdeb8921dfa369a2",
-    "second_review": {
-      "actual": "fresh-context Claude subagent (same model family; not an outside reviewer)",
-      "verdict": "APPROVE WITH LIMITATIONS for code and asset tooling; stage gate NOT met",
-      "record": "docs/stages/10/review-2.md",
-      "reviewed_commit": "0e37eb9"
-    }
+    "actual": null,
+    "verdict": "PENDING",
+    "availability_note": "Preferred reviewer unavailable in prior review cycle; owner authorized independent Codex fallback.",
+    "previous_record": "docs/stages/10/review-2.md"
   },
   "validation": {
-    "calibration_tests_passed": 22,
-    "pinned_runtime_calibration_tests_passed": 22,
-    "reference_tests_passed": 36,
-    "project_tests_passed": 35,
-    "project_tests_skipped": 1,
-    "ipc_tests_passed": 12,
-    "registry_tests_passed": 31,
-    "scheduler_tests_passed": 9,
-    "charter_tests_passed": 9,
-    "synthetic_nme_iod": 0.001805,
-    "synthetic_held_out_nme_iod": 0.000394,
-    "real_flame_open_fit": false,
-    "real_held_out_view_run": false,
+    "calibration_passed": 28,
+    "reference_passed": 36,
+    "project_passed": 34,
+    "project_skipped": 2,
+    "project_initial_exit": 1,
+    "project_skip_reason": "Windows sandbox denied junction and symlink fixtures",
+    "ipc_passed": 12,
+    "registry_passed": 32,
+    "scheduler_passed": 9,
+    "charter_passed": 9,
+    "real_held_out_view_run": true,
+    "real_flame_open_fit": true,
+    "evaluation_record": "docs/stages/10/evaluation.json",
     "exit_code": 0,
-    "reviewer_reproduced": {
-      "calibration_tests": 9,
-      "reference": 36,
-      "project": 36,
-      "ipc": 12,
-      "registry": 31,
-      "scheduler": 9,
-      "charter": 9,
-      "osv_findings": 0
-    },
-    "calibration_tests_skipped_without_bundle": 3
+    "dependency_scan_findings": 0,
+    "release_signer_provisioned": false
   },
-  "published_baseline": "3334cfb6a9a2cc8656d0557800deb2159bfe7831"
+  "published_baseline": "bd0d0e66c06360c57a51762c95f0cb5bb554ff9a"
 }
