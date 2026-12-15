@@ -92,3 +92,7 @@ The resume test failed first with `[] != ['.good.bin.part']`. `http.client` retu
 ## Rollback
 
 `git revert` the Stage 02 commit. Delete `.cache/downloads/` and any `models/weights/` install, which are local, ignored model bytes.
+
+## Corrected closure
+
+The approved correction is recorded in `db3ec1e1ceb57067518566b7da2e6d1b23675476`. Final registry counts are 2 approved, 4 quarantined and 9 rejected. The independent re-review passed 9 charter and 13 registry tests. Earlier counts in the command table describe the initial audit before SAM was quarantined. Local Git staging returned exit 128 because the sandbox denied `.git/index.lock`.

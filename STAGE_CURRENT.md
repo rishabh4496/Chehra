@@ -1,6 +1,6 @@
 # Stage 02 - License and model registry
 
-Status **BLOCKED** at commit. The corrected contents are **APPROVED** in [review.md](docs/stages/02/review.md). Record the correction and approval in Git before Stage 03.
+Status **COMPLETE**. Corrected contents approved in [review.md](docs/stages/02/review.md) and committed as `db3ec1e1ceb57067518566b7da2e6d1b23675476`. Stage 03 is eligible for a separate work session.
 
 ## Scope
 

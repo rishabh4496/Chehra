@@ -1,24 +1,22 @@
 {
   "schema_version": 1,
   "stage": "02",
-  "status": "BLOCKED",
+  "status": "COMPLETE",
   "review": "APPROVED",
-  "commit": null,
+  "commit": "db3ec1e1ceb57067518566b7da2e6d1b23675476",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [
-    "Corrected Stage 02 contents and review require a Git commit."
-  ],
+  "blockers": [],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
   "next_stage": "03",
-  "advance_allowed": false,
+  "advance_allowed": true,
   "review_record": "docs/stages/02/review.md",
   "previous_stage": {
     "stage": "01",
