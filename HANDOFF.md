@@ -9,3 +9,5 @@ Status **BLOCKED**. Do not advance to Stage 11.
   2. Run Stage 10 fitting and held-out real-view reprojection on authorized real captures (`CHEHRA_STAGE08_AUTHORIZED_CONFIG`).
 
 Independent review returned CHANGES REQUIRED ([review.md](docs/stages/10/review.md)). Reviewer hardening fixes are in `c30da448c1ef8774d63b8960fdeb8921dfa369a2`. Do not advance to Stage 11 until the FLAME asset is cleared, converted, signed and pinned and a held-out real-view reprojection is run.
+
+FLAME files supplied by the owner were audited and the Open pickle source is hash-pinned (still quarantined). See [flame-assets.md](docs/stages/10/flame-assets.md). Remaining: owner acceptance of the added restrictions, a landmark embedding, the final signed pin, real-view reprojection.
