@@ -85,6 +85,18 @@ class FaceItemTests(unittest.TestCase):
         self.assertIsNone(reference.angle(None))
 
 
+class NearDuplicateTests(unittest.TestCase):
+    def test_dhash_flags_noise_but_not_a_different_picture(self):
+        base = Image.fromarray(textured(96))
+        noisy = np.asarray(base).astype(np.int16)
+        noisy[::7, ::7] += 3  # sparse sensor-like noise
+        close = Image.fromarray(np.clip(noisy, 0, 255).astype(np.uint8))
+        other = Image.fromarray(np.random.default_rng(2).integers(0, 256, (96, 96, 3), dtype=np.uint8))
+        h = lambda image: reference._dhash(image, np)
+        self.assertLessEqual((h(base) ^ h(close)).bit_count(), reference.NEAR_DUPLICATE_BITS)
+        self.assertGreater((h(base) ^ h(other)).bit_count(), reference.NEAR_DUPLICATE_BITS)
+
+
 class FakeMediaPipe:
     """Stands in for mediapipe so the analyze flow runs without the real runtime."""
 

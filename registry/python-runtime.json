@@ -1,0 +1,253 @@
+{
+  "platform": "cp315-win_amd64",
+  "packages": [
+    {
+      "name": "absl-py",
+      "version": "2.5.1",
+      "filename": "absl_py-2.5.1-py3-none-any.whl",
+      "size": 137673,
+      "sha256": "721200f2f0e9960f2ca9dc3a2a706b201f5f75d812c158f059cbbe29eeafbdb8",
+      "license": "Apache-2.0",
+      "license_files": [
+        "absl_py-2.5.1.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/absl-py/2.5.1/"
+    },
+    {
+      "name": "certifi",
+      "version": "2026.11.20",
+      "filename": "certifi-2026.11.20-py3-none-any.whl",
+      "size": 127913,
+      "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+      "license": "MPL-2.0",
+      "license_files": [
+        "certifi-2026.11.20.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/certifi/2026.11.20/"
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.1",
+      "filename": "cffi-2.1.1-cp315-cp315-win_amd64.whl",
+      "size": 187897,
+      "sha256": "e6e8cff14d6fb0be70a09c0bdc58096f501952d04624ebf867e0e56da2df8960",
+      "license": "MIT-0",
+      "license_files": [
+        "cffi-2.1.1.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/cffi/2.1.1/"
+    },
+    {
+      "name": "contourpy",
+      "version": "1.4.0",
+      "filename": "contourpy-1.4.0-cp315-cp315-win_amd64.whl",
+      "size": 240101,
+      "sha256": "ea09dc704029930cbd097f75cb0cc1db9852adbcf1a151fac7e9559f7bcbfd19",
+      "license": "BSD-3-Clause",
+      "license_files": [
+        "contourpy-1.4.0.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/contourpy/1.4.0/"
+    },
+    {
+      "name": "cycler",
+      "version": "0.12.1",
+      "filename": "cycler-0.12.1-py3-none-any.whl",
+      "size": 8321,
+      "sha256": "85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30",
+      "license": "BSD-3-Clause",
+      "license_files": [
+        "cycler-0.12.1.dist-info/LICENSE"
+      ],
+      "source": "https://pypi.org/project/cycler/0.12.1/"
+    },
+    {
+      "name": "flatbuffers",
+      "version": "25.12.19",
+      "filename": "flatbuffers-25.12.19-py2.py3-none-any.whl",
+      "size": 26661,
+      "sha256": "7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4",
+      "license": "Apache-2.0",
+      "license_files": [],
+      "source": "https://pypi.org/project/flatbuffers/25.12.19/"
+    },
+    {
+      "name": "fonttools",
+      "version": "4.69.1",
+      "filename": "fonttools-4.69.1-cp315-cp315-win_amd64.whl",
+      "size": 2972955,
+      "sha256": "bd0ab3278a88b8da248086236e4babc8b8b7e5a2293b47d2042323d60d7890da",
+      "license": "MIT",
+      "license_files": [
+        "fonttools-4.69.1.dist-info/licenses/LICENSE",
+        "fonttools-4.69.1.dist-info/licenses/LICENSE.external"
+      ],
+      "source": "https://pypi.org/project/fonttools/4.69.1/"
+    },
+    {
+      "name": "kiwisolver",
+      "version": "1.5.1",
+      "filename": "kiwisolver-1.5.1-cp315-cp315-win_amd64.whl",
+      "size": 72283,
+      "sha256": "958254518717542d02d0688d0d20cbf771da5e415e6f49543f92481c850a4540",
+      "license": "BSD-3-Clause",
+      "license_files": [
+        "kiwisolver-1.5.1.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/kiwisolver/1.5.1/"
+    },
+    {
+      "name": "matplotlib",
+      "version": "3.11.2",
+      "filename": "matplotlib-3.11.2-cp315-cp315-win_amd64.whl",
+      "size": 9506068,
+      "sha256": "3da3bc0cbf7245e7db72cc6d29d12c5abef72cb73059c73b945f14e3545f3eb2",
+      "license": "LicenseRef-Matplotlib",
+      "license_files": [
+        "matplotlib-3.11.2.dist-info/LICENSE"
+      ],
+      "source": "https://pypi.org/project/matplotlib/3.11.2/"
+    },
+    {
+      "name": "mediapipe",
+      "version": "1.4.0",
+      "filename": "mediapipe-1.4.0-py3-none-win_amd64.whl",
+      "size": 34730902,
+      "sha256": "584822d48995141ba4ee0611b710258dfbe06ec8e413ccbe0de52a903d20daef",
+      "license": "Apache-2.0",
+      "license_files": [
+        "mediapipe-1.4.0.dist-info/licenses/LICENSE",
+        "mediapipe-1.4.0.dist-info/licenses/NOTICE"
+      ],
+      "source": "https://pypi.org/project/mediapipe/1.4.0/"
+    },
+    {
+      "name": "numpy",
+      "version": "2.5.5",
+      "filename": "numpy-2.5.5-cp315-cp315-win_amd64.whl",
+      "size": 12710024,
+      "sha256": "ae9cfe4e985139c5f2db69d4310de7348bd0abc02cfdc06991c4419065f6fdca",
+      "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
+      "license_files": [
+        "numpy-2.5.5.dist-info/licenses/LICENSE.txt",
+        "numpy-2.5.5.dist-info/licenses/numpy/_core/include/numpy/libdivide/LICENSE.txt",
+        "numpy-2.5.5.dist-info/licenses/numpy/_core/src/common/pythoncapi-compat/COPYING",
+        "numpy-2.5.5.dist-info/licenses/numpy/_core/src/highway/LICENSE",
+        "numpy-2.5.5.dist-info/licenses/numpy/_core/src/multiarray/dragon4_LICENSE.txt",
+        "numpy-2.5.5.dist-info/licenses/numpy/_core/src/npysort/x86-simd-sort/LICENSE.md",
+        "numpy-2.5.5.dist-info/licenses/numpy/_core/src/umath/svml/LICENSE",
+        "numpy-2.5.5.dist-info/licenses/numpy/fft/pocketfft/LICENSE.md",
+        "numpy-2.5.5.dist-info/licenses/numpy/linalg/lapack_lite/LICENSE.txt",
+        "numpy-2.5.5.dist-info/licenses/numpy/ma/LICENSE",
+        "numpy-2.5.5.dist-info/licenses/numpy/random/LICENSE.md",
+        "numpy-2.5.5.dist-info/licenses/numpy/random/src/distributions/LICENSE.md",
+        "numpy-2.5.5.dist-info/licenses/numpy/random/src/mt19937/LICENSE.md",
+        "numpy-2.5.5.dist-info/licenses/numpy/random/src/pcg64/LICENSE.md",
+        "numpy-2.5.5.dist-info/licenses/numpy/random/src/philox/LICENSE.md",
+        "numpy-2.5.5.dist-info/licenses/numpy/random/src/sfc64/LICENSE.md",
+        "numpy-2.5.5.dist-info/licenses/numpy/random/src/splitmix64/LICENSE.md"
+      ],
+      "source": "https://pypi.org/project/numpy/2.5.5/"
+    },
+    {
+      "name": "opencv-contrib-python",
+      "version": "5.1.0.95",
+      "filename": "opencv_contrib_python-5.1.0.95-cp37-abi3-win_amd64.whl",
+      "size": 59258619,
+      "sha256": "327eb8c6399eb4bf71868c8fc0431c3b984bb444962d5ed958656d8c7b4bdbf6",
+      "license": "Apache-2.0 AND LGPL-2.1-or-later",
+      "license_files": [
+        "opencv_contrib_python-5.1.0.95.dist-info/LICENSE-3RD-PARTY.txt",
+        "opencv_contrib_python-5.1.0.95.dist-info/LICENSE.txt"
+      ],
+      "source": "https://pypi.org/project/opencv-contrib-python/5.1.0.95/"
+    },
+    {
+      "name": "packaging",
+      "version": "26.4",
+      "filename": "packaging-26.4-py3-none-any.whl",
+      "size": 140049,
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "license_files": [
+        "packaging-26.4.dist-info/licenses/LICENSE",
+        "packaging-26.4.dist-info/licenses/LICENSE.APACHE",
+        "packaging-26.4.dist-info/licenses/LICENSE.BSD"
+      ],
+      "source": "https://pypi.org/project/packaging/26.4/"
+    },
+    {
+      "name": "pillow",
+      "version": "13.0.0",
+      "filename": "pillow-13.0.0-cp315-cp315-win_amd64.whl",
+      "size": 7281107,
+      "sha256": "d4737f50d23ddd11d6685faacbb9252887dde0bc7997127757247983d74399d6",
+      "license": "MIT-CMU",
+      "license_files": [
+        "pillow-13.0.0.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/pillow/13.0.0/"
+    },
+    {
+      "name": "pycparser",
+      "version": "3.12",
+      "filename": "pycparser-3.12-py3-none-any.whl",
+      "size": 62600,
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "license": "BSD-3-Clause",
+      "license_files": [
+        "pycparser-3.12.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/pycparser/3.12/"
+    },
+    {
+      "name": "pyparsing",
+      "version": "3.3.3",
+      "filename": "pyparsing-3.3.3-py3-none-any.whl",
+      "size": 126420,
+      "sha256": "ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4",
+      "license": "MIT",
+      "license_files": [
+        "pyparsing-3.3.3.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/pyparsing/3.3.3/"
+    },
+    {
+      "name": "python-dateutil",
+      "version": "4.0.0",
+      "filename": "python_dateutil-4.0.0-py3-none-any.whl",
+      "size": 92853,
+      "sha256": "a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c",
+      "license": "BSD-3-Clause",
+      "license_files": [
+        "python_dateutil-4.0.0.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/python-dateutil/4.0.0/"
+    },
+    {
+      "name": "sounddevice",
+      "version": "0.5.6",
+      "filename": "sounddevice-0.5.6-py3-none-win_amd64.whl",
+      "size": 1009630,
+      "sha256": "7f4162f514f007b0bf25a3ccfed3f1705bc2ec311888a90232729eec4f57a4f4",
+      "license": "MIT",
+      "license_files": [
+        "sounddevice-0.5.6.dist-info/licenses/LICENSE"
+      ],
+      "source": "https://pypi.org/project/sounddevice/0.5.6/"
+    },
+    {
+      "name": "tzdata",
+      "version": "2026.6",
+      "filename": "tzdata-2026.6-py2.py3-none-any.whl",
+      "size": 348210,
+      "sha256": "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec",
+      "license": "Apache-2.0",
+      "license_files": [
+        "tzdata-2026.6.dist-info/licenses/LICENSE",
+        "tzdata-2026.6.dist-info/licenses/licenses/LICENSE_APACHE"
+      ],
+      "source": "https://pypi.org/project/tzdata/2026.6/"
+    }
+  ]
+}

@@ -28,8 +28,13 @@ def packages():
                "version": package["version"]}
 
 
+def python_packages():
+    for package in json.loads((ROOT / "registry/python-runtime.json").read_text(encoding="utf-8"))["packages"]:
+        yield {"package": {"name": package["name"], "ecosystem": "PyPI"}, "version": package["version"]}
+
+
 def main() -> int:
-    queries = list(packages())
+    queries = [*packages(), *python_packages()]
     if not queries:
         raise ValueError("No locked dependencies found")
     findings = 0

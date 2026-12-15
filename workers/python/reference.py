@@ -15,6 +15,7 @@ import project as p
 ROOT = Path(__file__).resolve().parents[2]
 MAX_SOURCES = 40
 MAX_IMAGE_PIXELS = 24_000_000
+NEAR_DUPLICATE_BITS = 3  # shortcut: uncalibrated on real captures, tune with authorized fixtures
 VIDEO_EDGE = 256
 VIDEO_FRAMES = 12
 ANGLES = ("Left profile", "Left three-quarter", "Front", "Right three-quarter", "Right profile")
@@ -175,6 +176,12 @@ def _model_bytes():
         raise p.ProjectError("model_unverified", "Install the approved Face Landmarker with the signed registry and configured trust file.") from exc
 
 
+def _dhash(image, np):
+    """64-bit difference hash; frames within NEAR_DUPLICATE_BITS of a seen hash count as repeats."""
+    gray = np.asarray(image.convert("L").resize((9, 8)), dtype=np.int16)
+    return int("".join("1" if bit else "0" for bit in (gray[:, 1:] > gray[:, :-1]).ravel()), 2)
+
+
 def _face_item(landmarks, matrix, pixels, np):
     h, w = pixels.shape[:2]
     xy = [(point.x, point.y) for point in landmarks if math.isfinite(point.x) and math.isfinite(point.y)]
@@ -225,8 +232,8 @@ def analyze(project, item_id):
     try:
         with mp.tasks.vision.FaceLandmarker.create_from_options(options) as engine:
             for image in _frames(path, item["video"], Image, ImageOps):
-                key = hashlib.sha256(image.tobytes()).hexdigest()
-                if key in seen:
+                key = _dhash(image, np)
+                if any((key ^ other).bit_count() <= NEAR_DUPLICATE_BITS for other in seen):
                     frames.append({"faces": [], "reason": "Duplicate sampled frame"})
                     continue
                 seen.add(key)

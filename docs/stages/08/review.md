@@ -56,3 +56,5 @@ No real face, detector, GPU, native Tauri window, GitHub Actions run or screen r
 `tests/reference/test_detector_logic.py` (12 tests, `python -B -m unittest discover -s tests/reference`: 17 OK, exit 0). It covers `_face_item` (yaw sign and magnitude from a known rotation matrix, unavailable or degenerate matrices, blur, exposure and crop-size rejections, non-finite landmarks, box clamping, landmark-confidence mean), the five angle-bin boundaries, and the `analyze`/`detail`/`review` flow against a fake MediaPipe module (review gating, no-face rejection, original hash unchanged, repeat analysis refused, unverified model blocks analysis). No production code changed.
 
 This tests the code's own convention only: that a positive matrix rotation maps to "right" is still unverified on a real face (finding 4). Findings 1, 3 and 5-9 are unchanged and the verdict stays CHANGES REQUIRED.
+
+Follow-up 2: finding 3 (hash-pinned runtime, SBOM, notices, OSV scan) and finding 5 (near-duplicate frames) addressed, finding 9 withdrawn; see [runtime.md](runtime.md). Findings 1, 4, 6, 7 and 8 remain open, so the verdict stays CHANGES REQUIRED.
