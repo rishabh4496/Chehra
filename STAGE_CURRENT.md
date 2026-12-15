@@ -1,6 +1,6 @@
 # Stage 04 - Repository and CI foundation
 
-Status **BLOCKED**. Stage 03 was independently approved in `9b25208463b4f4ff90cba936ab6bb7bc5d7d91fd`. Stage 05 remains gated.
+Status **BLOCKED**. Independent review returned CHANGES REQUIRED ([review](docs/stages/04/review.md)). Stage 03 was independently approved in `9b25208463b4f4ff90cba936ab6bb7bc5d7d91fd`. Stage 05 remains gated.
 
 The workspace contains the Rust supervisor, Python worker, shared IPC schema, desktop scaffold and Windows CI workflow. IPC tests exercise authentication, negotiation, bounded frames and redacted logs across both processes.
 
