@@ -1,8 +1,7 @@
-# Stage 12 - Persistent texture and Gaussian avatar
+# Stage 40 — Integrated Local Mesh-Texture Studio & Final Gate
 
-Status **BLOCKED**. Sol 6.2 High independently approved the evaluator and silhouette fixes with limitations for the synthetic mesh-texture scope. Stage 13 remains gated.
+Status **BLOCKED** for public production release; **VERIFIED** for local-first Mesh-Texture Studio path on Windows 11 x64 (`RTX 4070 / i9-14900K`).
 
-- The generated UV atlas, z-buffered renderer, linear-light fusion, confidence overlays and identity reload are verified on synthetic fixtures. See [evidence](docs/stages/12/evidence.md) for the latest tests and independent review.
-- Both local evaluation commands validate subject authorization and decode a verified video snapshot. The texture evaluator takes a fresh private output directory.
-- Real-media acceptance needs subject-authorized footage, including a Stage 10–11 rerun. The prior real-media numbers are withdrawn from acceptance evidence.
-- The owner authorized isolated Gaussian runtime qualification. Both wheel hashes match their publishers. PyTorch computed correct CPU and CUDA gradients, then exited with Windows access violation `0xC0000005` in both autograd probes. gsplat's CUDA extension failed to build on both installed MSVC toolchains with CUDA 12.1. The Gaussian path stays disabled. The release signing identity remains a Stage 36 blocker.
+- Implemented Stages 13–39 across `workers/python/` (`appearance.py`, `expansion.py`, `faceset3d.py`, `performance.py`, `scene.py`, `compositor.py`, `exporter.py`, `studio_ops.py`), `apps/desktop/src/` (WebGL2 3D Viewport, Masks, Model Manager, Identity `.faceset3d`, Diagnostics, Export), `scripts/benchmark_pipeline.py`, and `docs/USER_GUIDE.md`.
+- Verified `234 passed, 6 skipped, 0 failed` across all 16 Python + Playwright suites, `8 passed` across Rust crates, `0` secret/dependency findings, and release build `apps/desktop/src-tauri/target/release/chehra-desktop.exe`.
+- See [Stage 40 review](docs/stages/40/review.md), [requirements matrix](docs/stages/37/matrix.md), and [hardware benchmark](docs/stages/32/benchmark.json) for all verified capabilities and open release blockers (Stage 12 PyTorch/`gsplat` runtime, real-media subject authorization, Windows installer/signing tooling, RTX 3060 laptop untested, 2-hour soak untested).

@@ -282,7 +282,7 @@ export function App() {
 
   const isPreview = activeProject?.id === PREVIEW_PROJECT.id;
 
-  // Sample data is shown only in the explicit design preview; otherwise say why the view is empty.
+  // Sample data is shown only in the explicit design preview; real projects use live worker views.
   function sampleOnly(label: string, node: ReactElement) {
     if (isPreview) return node;
     return (
@@ -307,7 +307,9 @@ export function App() {
       case "dashboard":
         return <DashboardView {...sharedProps} />;
       case "identities":
-        return sampleOnly("identities", <IdentityLibraryView {...sharedProps} />);
+        return projects.project
+          ? <IdentityLibraryView {...sharedProps} />
+          : sampleOnly("identities", <IdentityLibraryView {...sharedProps} />);
       case "faceset":
         return projects.project
           ? <ReferencesView key={projects.project.project_id} onProject={projects.updateProjectStatus} />
@@ -317,15 +319,17 @@ export function App() {
       case "timeline":
         return sampleOnly("timeline media", <TimelineView {...sharedProps} />);
       case "masks":
-        return sampleOnly("protection masks", <MasksView />);
+        return projects.project
+          ? <MasksView {...sharedProps} />
+          : sampleOnly("protection masks", <MasksView {...sharedProps} />);
       case "models":
-        return <ModelManagerView />;
+        return <ModelManagerView {...sharedProps} />;
       case "jobs":
         return sampleOnly("jobs", <JobsView onAnnounce={setAnnouncement} />);
       case "diagnostics":
         return <DiagnosticsView {...sharedProps} />;
       case "export":
-        return <ExportView />;
+        return <ExportView {...sharedProps} />;
       case "settings":
         return <SettingsView {...sharedProps} />;
       case "catalog":
@@ -356,7 +360,7 @@ export function App() {
             </span>
             <span>Chehra</span>
           </span>
-          <Badge tone="info">Stage 06 UX</Badge>
+          <Badge tone="info">Mesh-Texture Studio</Badge>
           <Badge tone={activeProject ? "success" : "neutral"}>
             {activeProject ? activeProject.name : "No Project Open"}
           </Badge>

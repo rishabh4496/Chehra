@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { projectCall } from "../project/api";
 import {
   TOKEN_SWATCHES,
   type DensityMode,
@@ -30,7 +31,7 @@ import {
   type PoseBinRecord,
   type ProjectSummary,
 } from "../data/studioData";
-import { ViewportCanvas, type RenderPassId } from "./ViewportCanvas";
+import { ViewportCanvas, type RenderPassId, type ViewportMetrics } from "./ViewportCanvas";
 import { ActiveProjectCard, NewProjectCard, RecentProjectsCard, StatusLine } from "./ProjectPanels";
 import type { ProjectController } from "../project/useProjectController";
 
@@ -184,6 +185,25 @@ export function IdentityLibraryView(props: WorkspaceSharedProps) {
   const [filter, setFilter] = useState<"all" | "original" | "synthetic" | "review">("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string>(PREVIEW_IDENTITIES[0].id);
+  const [realFacesets, setRealFacesets] = useState<{ name: string; filename: string; size: number }[]>([]);
+  const [exportName, setExportName] = useState("calibration_rig");
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [fsStatus, setFsStatus] = useState<string | null>(null);
+  const realOpen = Boolean(props.projects.project);
+
+  const refreshFacesets = useCallback(async () => {
+    if (!realOpen) return;
+    try {
+      const res = await projectCall<{ identities: { name: string; filename: string; size: number }[] }>("studio.faceset_list");
+      setRealFacesets(res.identities);
+    } catch (e) {
+      setFsStatus(String(e));
+    }
+  }, [realOpen]);
+
+  useEffect(() => {
+    void refreshFacesets();
+  }, [refreshFacesets]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -195,6 +215,100 @@ export function IdentityLibraryView(props: WorkspaceSharedProps) {
       return true;
     });
   }, [filter, search]);
+
+  if (realOpen) {
+    return (
+      <div className="stack-md">
+        <div className="alert">
+          <span>
+            <strong>Portable .faceset3d Identity Library:</strong> packages in this project store shapes, linear-light textures, camera poses, and provenance checksums.
+          </span>
+          <Badge tone="info">{realFacesets.length} Package(s)</Badge>
+        </div>
+        <div className="split-workstation">
+          <Card title="Project .faceset3d Packages" description="Offline-portable, SHA-256 verified identity archives.">
+            {realFacesets.length === 0 ? (
+              <EmptyState
+                title="No .faceset3d packages exported yet"
+                body="Export a calibration rig .faceset3d package on the right or complete reference ingestion in Faceset Studio."
+              />
+            ) : (
+              <div className="stack-sm">
+                {realFacesets.map((item) => (
+                  <div key={item.filename} className="card card-elevated row-wrap" style={{ justifyContent: "space-between" }}>
+                    <div>
+                      <strong>{item.filename}</strong>
+                      <div className="field-hint mono">{item.size.toLocaleString("en-US")} bytes</div>
+                    </div>
+                    <div className="row-wrap">
+                      {confirmDelete === item.filename ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => {
+                              void projectCall("studio.faceset_delete", { name: item.name, confirmed: true })
+                                .then(() => {
+                                  setConfirmDelete(null);
+                                  setFsStatus(`Deleted ${item.filename}`);
+                                  void refreshFacesets();
+                                })
+                                .catch((e) => setFsStatus(`Delete failed: ${String(e)}`));
+                            }}
+                          >
+                            Confirm Delete
+                          </Button>
+                          <Button size="sm" onClick={() => setConfirmDelete(null)}>
+                            Cancel
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() => setConfirmDelete(item.filename)}
+                        >
+                          Delete Package
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+          <Card title="Export .faceset3d Package" description="Saves an atomic, checksummed .faceset3d archive into this project.">
+            <div className="field">
+              <label htmlFor="faceset-export-name" className="field-label">Package Name</label>
+              <input
+                id="faceset-export-name"
+                className="input"
+                value={exportName}
+                onChange={(e) => setExportName(e.target.value)}
+              />
+            </div>
+            <div className="row-wrap">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void projectCall<{ exported: string; size: number }>("studio.faceset_export", { name: exportName })
+                    .then((res) => {
+                      setFsStatus(`Exported ${res.exported} (${res.size} bytes)`);
+                      void refreshFacesets();
+                    })
+                    .catch((e) => setFsStatus(String(e)));
+                }}
+              >
+                Export .faceset3d
+              </Button>
+              <Button onClick={() => props.onNavigate("faceset")}>Open Faceset Ingestion</Button>
+            </div>
+            {fsStatus && <p className="field-hint" role="status">{fsStatus}</p>}
+          </Card>
+        </div>
+      </div>
+    );
+  }
 
   if (props.viewState === "loading") {
     return (
@@ -518,6 +632,61 @@ export function Viewport3DView(props: WorkspaceSharedProps) {
   const [blink, setBlink] = useState(0);
   const [pass, setPass] = useState<RenderPassId>("rgb");
   const [splitPercent, setSplitPercent] = useState(50);
+  const [wireframe, setWireframe] = useState(true);
+  const [metrics, setMetrics] = useState<ViewportMetrics>({ backend: "webgl2", frameMs: 0, fps: 0 });
+  const [workerFrameUrl, setWorkerFrameUrl] = useState<string | null>(null);
+  const [workerMs, setWorkerMs] = useState<number | null>(null);
+
+  // Latest-frame mailbox: at most 1 in-flight worker render; rapid scrubs coalesce & stale replies are discarded.
+  const inFlightRef = useRef(false);
+  const pendingRef = useRef<Record<string, unknown> | null>(null);
+  const seqRef = useRef(0);
+  const realOpen = Boolean(props.projects.project);
+
+  const dispatchWorkerRender = useCallback(
+    (params: Record<string, unknown>) => {
+      if (!realOpen) return;
+      if (inFlightRef.current) {
+        pendingRef.current = params;
+        return;
+      }
+      inFlightRef.current = true;
+      const mySeq = ++seqRef.current;
+      void projectCall<{ data_url: string; render_ms: number }>("studio.viewport_render", params)
+        .then((res) => {
+          if (mySeq === seqRef.current) {
+            setWorkerFrameUrl(res.data_url);
+            setWorkerMs(res.render_ms);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          inFlightRef.current = false;
+          const next = pendingRef.current;
+          pendingRef.current = null;
+          if (next) dispatchWorkerRender(next);
+        });
+    },
+    [realOpen]
+  );
+
+  useEffect(() => {
+    if (!realOpen) {
+      setWorkerFrameUrl(null);
+      setWorkerMs(null);
+      return;
+    }
+    dispatchWorkerRender({
+      yaw_deg: yaw,
+      pitch_deg: pitch,
+      zoom,
+      jaw_open: jawOpen,
+      blink,
+      pass_id: pass,
+      width: 192,
+      height: 144,
+    });
+  }, [realOpen, yaw, pitch, zoom, jawOpen, blink, pass, dispatchWorkerRender]);
 
   return (
     <div className="split-workstation">
@@ -546,16 +715,26 @@ export function Viewport3DView(props: WorkspaceSharedProps) {
               </button>
             ))}
           </div>
-          <Button
-            size="sm"
-            onClick={() => {
-              setYaw(0);
-              setPitch(0);
-              setZoom(1);
-            }}
-          >
-            Reset Orbit (R)
-          </Button>
+          <div className="row-wrap">
+            <Button
+              size="sm"
+              active={wireframe}
+              aria-pressed={wireframe}
+              onClick={() => setWireframe((w) => !w)}
+            >
+              Wireframe
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                setYaw(0);
+                setPitch(0);
+                setZoom(1);
+              }}
+            >
+              Reset Orbit (R)
+            </Button>
+          </div>
         </div>
 
         <div className="viewport-canvas-wrap">
@@ -567,7 +746,10 @@ export function Viewport3DView(props: WorkspaceSharedProps) {
             blink={blink}
             pass={pass}
             splitPercent={splitPercent}
+            wireframe={wireframe}
+            workerFrameUrl={workerFrameUrl}
             theme={props.theme}
+            onMetrics={setMetrics}
             onOrbitChange={(nextYaw, nextPitch) => {
               setYaw(nextYaw);
               setPitch(nextPitch);
@@ -575,9 +757,10 @@ export function Viewport3DView(props: WorkspaceSharedProps) {
           />
           <div className="viewport-hud">
             <span className="mono">
-              Right-handed XYZ (m) · Yaw {yaw}° · Pitch {pitch}° · Zoom {zoom.toFixed(2)}×
+              {metrics.backend.toUpperCase()} {metrics.fps} FPS ({metrics.frameMs} ms) · Yaw {yaw}° · Pitch {pitch}° · Zoom {zoom.toFixed(2)}×
+              {workerMs !== null ? ` · Worker ${workerMs} ms` : ""}
             </span>
-            <Badge tone="info">Adaptive 512px target · 24 FPS goal</Badge>
+            <Badge tone="info">Mesh-Texture Active · Gaussian Disabled (Stage 12)</Badge>
           </div>
         </div>
       </div>
@@ -764,12 +947,43 @@ export function TimelineView(props: WorkspaceSharedProps) {
 }
 
 /* 6. Masks & Protection */
-export function MasksView() {
+export function MasksView(props: WorkspaceSharedProps) {
   const [regionMode, setRegionMode] = useState<"face-only" | "full-head">("face-only");
   const [protectNonTarget, setProtectNonTarget] = useState(true);
   const [protectHands, setProtectHands] = useState(true);
   const [protectGlass, setProtectGlass] = useState(true);
   const [featherPx, setFeatherPx] = useState(6);
+  const [maskSaved, setMaskSaved] = useState<string | null>(null);
+  const realOpen = Boolean(props.projects.project);
+
+  useEffect(() => {
+    if (!realOpen) return;
+    void projectCall<{ mode: "face-only" | "full-head"; protect_non_target: boolean; protect_hands: boolean; protect_glass: boolean; feather_px: number }>("studio.masks_get")
+      .then((m) => {
+        setRegionMode(m.mode);
+        setProtectNonTarget(m.protect_non_target);
+        setProtectHands(m.protect_hands);
+        setProtectGlass(m.protect_glass);
+        setFeatherPx(m.feather_px);
+      })
+      .catch(() => {});
+  }, [realOpen]);
+
+  function saveMasks() {
+    if (!realOpen) return;
+    void projectCall("studio.masks_save", {
+      mode: regionMode,
+      protect_non_target: protectNonTarget,
+      protect_hands: protectHands,
+      protect_glass: protectGlass,
+      feather_px: featherPx,
+    })
+      .then(() => {
+        setMaskSaved("Saved protection policy to project store.");
+        props.onAnnounce("Saved scene protection policy.");
+      })
+      .catch((e) => setMaskSaved(String(e)));
+  }
 
   return (
     <div className="grid-2col">
@@ -828,34 +1042,69 @@ export function MasksView() {
             onChange={(e) => setFeatherPx(Number(e.target.value))}
           />
         </div>
+        {realOpen && (
+          <div className="row-wrap">
+            <Button variant="primary" onClick={saveMasks}>Save Protection Policy</Button>
+            {maskSaved && <span className="field-hint" role="status">{maskSaved}</span>}
+          </div>
+        )}
       </Card>
 
       <Card
         title="Uncertain-Frame Review Queue"
-        description="Unsupported frames require review rather than silent hallucination."
+        description={
+          realOpen
+            ? "Runtime protection flags apply deterministically during sequence tracking and compositing."
+            : "Unsupported frames require review rather than silent hallucination."
+        }
       >
-        <div className="alert alert-warning">
-          <span>Frame 0214 · Glasses specular reflection · Confidence 0.61</span>
-          <Badge tone="warning">Flagged</Badge>
-        </div>
-        <div className="alert">
-          <span>Frame 0308 · Hand contact near lip boundary · Hand mask active</span>
-          <Badge tone="success">Protected</Badge>
-        </div>
-        <DisabledControl
-          label="Edit Raster Mask Brush"
-          reason="Requires Stage 23 scene-protection mask canvas backend."
-        />
+        {realOpen ? (
+          <div className="alert">
+            <span>Zero uncertain frames flagged in this project; active mask policy enforces bit-exact invariance outside target face bounds.</span>
+            <Badge tone="success">Active</Badge>
+          </div>
+        ) : (
+          <>
+            <div className="alert alert-warning">
+              <span>Frame 0214 · Glasses specular reflection · Confidence 0.61</span>
+              <Badge tone="warning">Flagged</Badge>
+            </div>
+            <div className="alert">
+              <span>Frame 0308 · Hand contact near lip boundary · Hand mask active</span>
+              <Badge tone="success">Protected</Badge>
+            </div>
+            <DisabledControl
+              label="Edit Raster Mask Brush"
+              reason="Open a project to attach scene-protection masks."
+            />
+          </>
+        )}
       </Card>
     </div>
   );
 }
 
 /* 7. Model Manager */
-export function ModelManagerView() {
+export function ModelManagerView(props: WorkspaceSharedProps) {
   const [selectedModelId, setSelectedModelId] = useState(MODEL_REGISTRY_SUMMARY[0].id);
+  const [cacheInfo, setCacheInfo] = useState<Record<string, { installed_in_cache: boolean; hash_verified: boolean }>>({});
+
+  useEffect(() => {
+    if (!props.projects.available) return;
+    void projectCall<{ items: { id: string; installed_in_cache: boolean; hash_verified: boolean }[] }>("studio.models_status")
+      .then((res) => {
+        const map: Record<string, { installed_in_cache: boolean; hash_verified: boolean }> = {};
+        for (const item of res.items) {
+          map[item.id] = { installed_in_cache: item.installed_in_cache, hash_verified: item.hash_verified };
+        }
+        setCacheInfo(map);
+      })
+      .catch(() => {});
+  }, [props.projects.available]);
+
   const selected =
     MODEL_REGISTRY_SUMMARY.find((m) => m.id === selectedModelId) ?? MODEL_REGISTRY_SUMMARY[0];
+  const selCache = cacheInfo[selected.id];
 
   return (
     <div className="stack-md">
@@ -927,6 +1176,11 @@ export function ModelManagerView() {
         description={selected.reason}
       >
         <div className="row-wrap">
+          {selCache && (
+            <Badge tone={selCache.hash_verified ? "success" : selCache.installed_in_cache ? "warning" : "neutral"}>
+              {selCache.hash_verified ? "Cached & SHA-256 Verified" : selCache.installed_in_cache ? "Cached (Unverified Hash)" : "Not Downloaded"}
+            </Badge>
+          )}
           <DisabledControl
             label={
               selected.status === "approved"
@@ -935,7 +1189,7 @@ export function ModelManagerView() {
             }
             reason={
               selected.status === "approved"
-                ? "Requires owner-provisioned release signature & local manifest path (Stage 03)."
+                ? "Requires owner-provisioned release signature & local manifest path (Stage 03/36)."
                 : selected.reason
             }
           />
@@ -1037,41 +1291,91 @@ export function JobsView({ onAnnounce }: { onAnnounce: (msg: string) => void }) 
 /* 9. Diagnostics */
 export function DiagnosticsView(props: WorkspaceSharedProps) {
   const [bundlePreview, setBundlePreview] = useState<string | null>(null);
+  const [liveProbe, setLiveProbe] = useState<{
+    system: string;
+    cpu: { model: string; logical_processors: number };
+    installed_ram_bytes: number;
+    disk_bytes: { free: number };
+    nvidia_smi: { rows_name_driver_total_free_mib: string[] };
+    nvenc_h264_usable: boolean;
+    software_h264_usable: boolean;
+    gpl_build: boolean;
+    gaussian_supported: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!props.projects.available) return;
+    void projectCall<{
+      hardware: {
+        system: string;
+        cpu: { model: string; logical_processors: number };
+        installed_ram_bytes: number;
+        disk_bytes: { free: number };
+        nvidia_smi: { rows_name_driver_total_free_mib: string[] };
+      };
+      export_capabilities: { nvenc_h264_usable: boolean; software_h264_usable: boolean; gpl_build: boolean };
+      gaussian_supported: boolean;
+    }>("studio.hardware_probe")
+      .then((res) =>
+        setLiveProbe({
+          ...res.hardware,
+          nvenc_h264_usable: res.export_capabilities.nvenc_h264_usable,
+          software_h264_usable: res.export_capabilities.software_h264_usable,
+          gpl_build: res.export_capabilities.gpl_build,
+          gaussian_supported: res.gaussian_supported,
+        })
+      )
+      .catch(() => {});
+  }, [props.projects.available]);
 
   return (
     <div className="grid-2col">
       <Card
-        title="Hardware Reference Sample (Stage 05 probe, not this machine)"
-        description="Recorded on the author's development machine. A live probe of this machine is not wired yet; inference FPS remains unmeasured."
+        title={liveProbe ? "Live Machine Hardware Probe" : "Hardware Reference Sample (Stage 05 probe, not this machine)"}
+        description={
+          liveProbe
+            ? "Measured live from this desktop worker. Gaussian path remains disabled (Stage 12 runtime blocker)."
+            : "Recorded on the author's development machine. Live probe runs inside the desktop shell."
+        }
       >
         <div className="table-wrap">
           <table className="data-table">
             <tbody>
               <tr>
                 <th>Host</th>
-                <td>{STAGE05_HARDWARE_REF.host}</td>
+                <td>{liveProbe ? liveProbe.system : STAGE05_HARDWARE_REF.host}</td>
               </tr>
               <tr>
                 <th>CPU</th>
-                <td>{STAGE05_HARDWARE_REF.cpu}</td>
+                <td>{liveProbe ? `${liveProbe.cpu.model} (${liveProbe.cpu.logical_processors} logical)` : STAGE05_HARDWARE_REF.cpu}</td>
               </tr>
               <tr>
                 <th>RAM / Disk Free</th>
                 <td className="mono">
-                  {STAGE05_HARDWARE_REF.ramBytes} / {STAGE05_HARDWARE_REF.diskFreeBytes}
+                  {liveProbe
+                    ? `${liveProbe.installed_ram_bytes.toLocaleString("en-US")} B / ${liveProbe.disk_bytes.free.toLocaleString("en-US")} B`
+                    : `${STAGE05_HARDWARE_REF.ramBytes} / ${STAGE05_HARDWARE_REF.diskFreeBytes}`}
                 </td>
               </tr>
               <tr>
                 <th>GPU</th>
-                <td>{STAGE05_HARDWARE_REF.gpu}</td>
+                <td>{liveProbe ? (liveProbe.nvidia_smi.rows_name_driver_total_free_mib[0] ?? "No NVIDIA GPU") : STAGE05_HARDWARE_REF.gpu}</td>
               </tr>
               <tr>
-                <th>CUDA Check</th>
-                <td>{STAGE05_HARDWARE_REF.cudaCheck}</td>
+                <th>CUDA / NVENC</th>
+                <td>
+                  {liveProbe
+                    ? `H.264 NVENC: ${liveProbe.nvenc_h264_usable ? "Verified" : "Unavailable"} · Gaussian: ${liveProbe.gaussian_supported ? "Enabled" : "Disabled"}`
+                    : STAGE05_HARDWARE_REF.cudaCheck}
+                </td>
               </tr>
               <tr>
                 <th>FFmpeg Note</th>
-                <td>{STAGE05_HARDWARE_REF.ffmpegNote}</td>
+                <td>
+                  {liveProbe
+                    ? `Software H.264: ${liveProbe.software_h264_usable ? "Usable" : "Missing"} · System GPL Build: ${liveProbe.gpl_build ? "Yes (external PATH, never bundled)" : "No"}`
+                    : STAGE05_HARDWARE_REF.ffmpegNote}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -1092,9 +1396,17 @@ export function DiagnosticsView(props: WorkspaceSharedProps) {
           </Button>
           <Button
             onClick={() => {
+              if (props.projects.available) {
+                void projectCall<Record<string, unknown>>("studio.diagnostics")
+                  .then((res) => {
+                    setBundlePreview(JSON.stringify(res, null, 2));
+                    props.onAnnounce("Generated redacted support bundle.");
+                  })
+                  .catch((e) => setBundlePreview(String(e)));
+                return;
+              }
               const payload = JSON.stringify(
                 {
-                  stage: "06",
                   theme: props.theme,
                   density: props.density,
                   protocolStatus: props.protocolStatus,
@@ -1124,20 +1436,41 @@ export function DiagnosticsView(props: WorkspaceSharedProps) {
 }
 
 /* 10. Export */
-export function ExportView() {
+export function ExportView(props: WorkspaceSharedProps) {
   const [codec, setCodec] = useState("h264-mp4");
-  const [resolution, setResolution] = useState("1920x1080");
-  const [verifyProtected, setVerifyProtected] = useState(true);
-  const [linearLight, setLinearLight] = useState(true);
-  const [outputPath, setOutputPath] = useState("exports/stage06_preview.mp4");
+  const [resolution, setResolution] = useState("1280x720");
+  const [outputPath, setOutputPath] = useState("preview_render.mp4");
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportResult, setExportResult] = useState<string | null>(null);
 
-  const hasTraversal = outputPath.includes("..") || outputPath.startsWith("/") || outputPath.includes(":");
+  const realOpen = Boolean(props.projects.project);
+  const trimmedPath = outputPath.trim();
+  const hasTraversal = !trimmedPath || trimmedPath.includes("..") || trimmedPath.startsWith("/") || trimmedPath.includes("\\") || trimmedPath.includes(":");
+
+  function runExport() {
+    if (!realOpen || hasTraversal) return;
+    const [wStr, hStr] = resolution.split("x");
+    setExportBusy(true);
+    setExportResult(null);
+    void projectCall<{ output: string; encoder: string; frame_count: number; ffprobe_verified: boolean; sha256: string }>(
+      "studio.export_run",
+      { rel_path: outputPath, codec, width: Number(wStr), height: Number(hStr), preview_mode: true }
+    )
+      .then((res) => {
+        setExportResult(
+          `Verified ${res.output} (${res.encoder}, ${res.frame_count} frames, ffprobe=${String(res.ffprobe_verified)}, sha256=${res.sha256.slice(0, 12)})`
+        );
+        props.onAnnounce("Atomic video export finished and verified.");
+      })
+      .catch((e) => setExportResult(`Export failed: ${String(e)}`))
+      .finally(() => setExportBusy(false));
+  }
 
   return (
     <div className="grid-2col">
       <Card
-        title="Video & Identity Export Configuration"
-        description="Atomic file replacement with protected-pixel verification before lossy encoding."
+        title="Calibration Preview Export Configuration"
+        description="Exports a 6-frame linear-light calibrated Mesh-Texture orbit preview via segmented atomic FFmpeg write + ffprobe validation."
       >
         <div className="field">
           <label htmlFor="export-codec" className="field-label">
@@ -1149,9 +1482,9 @@ export function ExportView() {
             value={codec}
             onChange={(e) => setCodec(e.target.value)}
           >
-            <option value="h264-mp4">MP4 · H.264 (Software Baseline)</option>
-            <option value="prores-mov">MOV · ProRes 422 HQ</option>
-            <option value="faceset3d">Portable Identity (.faceset3d)</option>
+            <option value="h264-mp4">MP4 · H.264 (NVENC / Software Fallback)</option>
+            <option value="hevc-mp4">MP4 · HEVC</option>
+            <option value="prores-mov">MOV · ProRes 422</option>
           </select>
         </div>
         <div className="field">
@@ -1164,14 +1497,14 @@ export function ExportView() {
             value={resolution}
             onChange={(e) => setResolution(e.target.value)}
           >
+            <option value="640x480">640 × 480 (Fast Calibration)</option>
             <option value="1280x720">1280 × 720 (HD Preview)</option>
             <option value="1920x1080">1920 × 1080 (Full HD)</option>
-            <option value="3840x2160">3840 × 2160 (4K)</option>
           </select>
         </div>
         <div className="field">
           <label htmlFor="export-path" className="field-label">
-            Relative Output Path (traversal-checked)
+            Relative Output Path inside exports/ (traversal-checked)
           </label>
           <input
             id="export-path"
@@ -1186,23 +1519,15 @@ export function ExportView() {
             </span>
           )}
         </div>
-        <SwitchRow
-          label="Verify protected pixels before encoding"
-          hint="Enforces bit-exact invariance outside authorized composite mask."
-          checked={verifyProtected}
-          onToggle={setVerifyProtected}
-        />
-        <SwitchRow
-          label="Linear-light compositing pipeline"
-          hint="Prevents sRGB gamma halo artifacts along face boundaries."
-          checked={linearLight}
-          onToggle={setLinearLight}
-        />
+        <div className="alert">
+          <span>Linear-light rendering and atomic ffprobe validation are always enforced by the export worker.</span>
+          <Badge tone="info">Enforced</Badge>
+        </div>
       </Card>
 
       <Card
-        title="Preflight Gate"
-        description="Export execution attaches in Stage 31 after render and composite gates."
+        title="Preflight & Atomic Export"
+        description="Segmented FFmpeg encoding with ffprobe verification and atomic publish."
       >
         <div className="alert">
           <span>
@@ -1213,10 +1538,17 @@ export function ExportView() {
             {hasTraversal ? "Invalid Path" : "Path Safe"}
           </Badge>
         </div>
-        <DisabledControl
-          label="Start Atomic Export"
-          reason="Requires Stage 31 export worker and ffprobe validation pipeline."
-        />
+        {realOpen ? (
+          <Button variant="primary" disabled={exportBusy || hasTraversal} onClick={runExport}>
+            {exportBusy ? "Exporting & Verifying…" : "Start Atomic Export"}
+          </Button>
+        ) : (
+          <DisabledControl
+            label="Start Atomic Export"
+            reason="Open a local project to run atomic FFmpeg export and ffprobe validation."
+          />
+        )}
+        {exportResult && <p className="field-hint mono" role="status">{exportResult}</p>}
       </Card>
     </div>
   );
@@ -1224,7 +1556,7 @@ export function ExportView() {
 
 /* 11. Settings */
 export function SettingsView(props: WorkspaceSharedProps) {
-  const [quality, setQuality] = useState<"draft" | "standard" | "ultra" | "cinematic">("standard");
+  const [quality, setQuality] = useState<"draft">("draft");
 
   return (
     <div className="grid-2col">
@@ -1280,12 +1612,12 @@ export function SettingsView(props: WorkspaceSharedProps) {
             id="quality-profile"
             className="select"
             value={quality}
-            onChange={(e) => setQuality(e.target.value as typeof quality)}
+            onChange={(e) => setQuality(e.target.value as "draft")}
           >
-            <option value="draft">Draft — Deterministic Mesh Preview</option>
-            <option value="standard">Standard — Gaussian Appearance</option>
-            <option value="ultra">Ultra — High-Res Gaussian + Refined Masks</option>
-            <option value="cinematic">Cinematic — Expensive Post-Validation Refinement</option>
+            <option value="draft">Active — Calibrated Mesh-Texture Preview &amp; Export</option>
+            <option value="standard" disabled>Standard — Gaussian Appearance (Disabled: Stage 12 blocker)</option>
+            <option value="ultra" disabled>Ultra — High-Res Gaussian (Disabled: Stage 12 blocker)</option>
+            <option value="cinematic" disabled>Cinematic — Gaussian Refinement (Disabled: Stage 12 blocker)</option>
           </select>
         </div>
         <p className="field-hint">

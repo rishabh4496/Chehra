@@ -1,8 +1,10 @@
 # Chehra
 
-Local-first, consent-based 3D facial identity reconstruction and animation studio. The repository contains the engineering charter and model installer. Application and inference runtime work are in later stages. Model weights are kept out of Git.
+Local-first, consent-based 3D facial reconstruction, performance transfer, and linear-light compositing studio (Windows 11 x64). Model weights, private captures, keys, and build logs are kept out of Git.
 
-Start with [AGENTS.md](AGENTS.md) and [STAGE_CURRENT.md](STAGE_CURRENT.md). The [context index](CONTEXT_INDEX.md) points to decisions and evidence. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records approved artifacts.
+> **Current Build Scope:** Calibrated **Mesh-Texture Studio** pipeline is implemented end-to-end (`calibration`, `texture`, `appearance`, `expansion`, `faceset3d`, `performance`, `scene`, `compositor`, `exporter`, `studio_ops`, React/WebGL2 + Tauri desktop shell). **Gaussian splatting (`gsplat`) remains disabled** due to the Stage 12 PyTorch 3.15 / CUDA 12.1 runtime blocker, and installer/code-signing tooling (`makensis`, `candle`/`light`, `signtool`) is not provisioned in this build environment.
+
+Start with [AGENTS.md](AGENTS.md), [STAGE_CURRENT.md](STAGE_CURRENT.md), and the [User & Troubleshooting Guide](docs/USER_GUIDE.md). The [context index](CONTEXT_INDEX.md) points to stage decisions and evidence, [docs/stages/37/matrix.md](docs/stages/37/matrix.md) maps requirements to tests, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) records approved artifacts.
 
 The installer requires a detached OpenSSH signature and an independently provisioned allowed-signers file. Obtain both through the release operator before installing. Paths below refer to those operator-supplied files.
 

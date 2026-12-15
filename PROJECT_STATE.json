@@ -1,158 +1,45 @@
 {
   "schema_version": 1,
-  "stage": "12",
+  "stage": "40",
   "status": "BLOCKED",
-  "review": "APPROVED",
-  "commit": "553cd7b0a5ec058cc45f631a3b62b46404785f52",
+  "review": "PENDING",
+  "commit": "deaf1e2e606800f578755a57a40a012c6c233715",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
   "blockers": [
-    "Real-media acceptance (held-out views, 360 preview, saved identity) needs a consented capture whose config carries the subject's own recorded authorization (subject_authorization, bound to the video hash); the Stage 10 video has none and is refused.",
-    "Exact PyTorch 2.14.1+cu126 computes correct gradients but exits with 0xC0000005 after CPU and CUDA autograd. gsplat 1.5.3 cannot build its CUDA extension with the installed CUDA 12.1 and either MSVC 14.29 or 14.51. A supported training runtime, passing gsplat render/backward test and Gaussian implementation remain pending.",
-    "Stage 10 and 11 real-media evidence used the same video and needs re-validation on consented media."
-  ],
-  "deferred_release_blockers": [
-    {
-      "blocker": "Trusted release signing identity and deployment allowlist not provisioned.",
-      "owner_stage": "36",
-      "decision": "Owner chose on 2026-12-16 to defer the release signer to Stage 36 and close Stage 10; local development continues with the local development-signed manifest, which is not a release credential. Nothing ships until a release signer exists."
-    }
+    "Stage 12 Gaussian path remains disabled: torch-2.14.1+cu126 exits 0xC0000005 on Python 3.15.2 autograd shutdown and gsplat 1.5.3 fails CUDA 12.1 + MSVC build.",
+    "Real-media subject-authorized evaluation capture (with SHA-256 bound subject_authorization) is absent; withdrawn Stage 10-11 real-media numbers remain pending re-validation.",
+    "Windows installer bundler (WiX/NSIS) and EV/Authenticode release signing identity (signtool) are not provisioned in this build environment.",
+    "RTX 3060 laptop / 16GB hardware not physically attached (UNTESTED); continuous 2-hour thermal soak not run (UNTESTED; bounded 25-frame stability + crash/OOM verified).",
+    "Stage 40 independent Red-Team subagent (4ab5dfb7) stopped with RESOURCE_EXHAUSTED (code 429); independent Stage 40 Red-Team verdict remains PENDING (Stages 29-34 review 038d525a completed APPROVED_WITH_LIMITATIONS prior to quota exhaustion)."
   ],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
-    "authorization": "Project owner instruction"
+    "authorization": "Project owner instruction (AGENTS.md)"
   },
-  "next_stage": "13",
+  "next_stage": "release-remediation",
   "advance_allowed": false,
-  "review_record": "docs/stages/12/evidence.md#silhouette-sampling",
-  "previous_stage": {
-    "stage": "11",
-    "commit": "fa8a4dfc0caf5e9a5a18d21ddd743027a19ca95e",
-    "closure_commit": "e62cd355ba009a3cdf9014664e38103220512fab",
-    "review": "APPROVED",
-    "review_record": "docs/stages/11/re-review.md"
-  },
+  "review_record": "docs/stages/40/review.md",
+  "evidence": "docs/stages/29-34/evidence.md",
   "token_usage": null,
   "worktree": {
-    "owner": "Codex (current implementation session)",
-    "path": "G:\\workspace\\Chehra-stage12",
-    "branch": "stage/12-texture-avatar"
-  },
-  "evidence": "docs/stages/12/evidence.md",
-  "reviewer": {
-    "preferred": "Sol 6.2 High",
-    "actual": "Claude Sonnet 5.5 subagent, fresh context, separate detached checkout; not the author; effort not verifiable",
-    "verdict": "APPROVED_WITH_LIMITATIONS",
-    "arrangement": "Owner chose a fresh-context Claude Sonnet 5.5 subagent in a separate detached checkout; author is Claude Opus 5.5.",
-    "first_review": {
-      "actual": "Claude Sonnet 5.5 subagent, fresh context, detached checkout at 7493767; not the author",
-      "verdict": "APPROVED_WITH_LIMITATIONS",
-      "scope": "mesh-texture path",
-      "record": "docs/stages/12/review.md",
-      "reviewed_commit": "74937679c0327bd1e3fe5f86b68461f98708458f"
-    },
-    "scope": "mesh-texture path only; full Stage 12 gate not met",
-    "re_review": {
-      "verdict": "APPROVED_WITH_LIMITATIONS",
-      "record": "docs/stages/12/re-review.md",
-      "reviewed_commit": "ebf73845d3d249ae0c7f4a78eff16f7abc960757",
-      "post_review_fixes": {
-        "commit": "553cd7b0a5ec058cc45f631a3b62b46404785f52",
-        "findings": [
-          1,
-          2
-        ],
-        "reviewed": false,
-        "verification": "reviewer's recommended fixes; 3 mutations each fail the suite"
-      }
-    },
-    "evaluator_follow_up": {
-      "preferred": "Sol 6.2 High",
-      "actual": "GPT-6.2 Sol (high effort), independent read-only Codex review",
-      "verdict": "APPROVED_WITH_LIMITATIONS",
-      "scope": "Synthetic Stage 12 mesh-texture only; Stage 12 stays blocked",
-      "baseline": "f10eb2c874049ccdd1fc3cb94eb75403ec1d9e24",
-      "includes_prior_post_review_commit": "553cd7b0a5ec058cc45f631a3b62b46404785f52",
-      "record": "docs/stages/12/evidence.md#independent-follow-up-review"
-    },
-    "silhouette_follow_up": {
-      "preferred": "Sol 6.2 High",
-      "actual": "GPT-6.2 Sol (high effort), independent read-only Codex review",
-      "verdict": "APPROVED_WITH_LIMITATIONS",
-      "scope": "Synthetic mesh silhouette sampling",
-      "record": "docs/stages/12/evidence.md#silhouette-sampling"
-    }
+    "owner": "Antigravity (principal implementer session)",
+    "path": "G:\\pinokio\\api\\Chehra",
+    "branch": "stage/13-skin-appearance"
   },
   "validation": {
-    "texture_tests": 21,
-    "calibration_tests": "46 ran, 3 skipped (system); 46, 0 skipped (pinned)",
-    "reference_passed": 36,
-    "ipc_passed": 12,
-    "registry_passed": 33,
-    "scheduler_passed": 9,
-    "charter_passed": 9,
-    "project_passed": 35,
-    "project_skipped": 1,
-    "exit_code": 0,
-    "dependency_scan_findings": 0,
-    "mutations_caught": 13,
-    "real_media_evaluation": "withdrawn (consent)",
-    "benchmark_record": "docs/stages/12/benchmark.json",
-    "benchmark": {
-      "fuse_seconds": 6.33,
-      "render_seconds": [
-        0.27,
-        0.29
-      ],
-      "held_out_psnr_db": [
-        41.16,
-        40.94
-      ],
-      "texture": "procedural, no person data"
-    },
-    "evaluator_follow_up": {
-      "texture_passed": 22,
-      "calibration_with_bundle_passed": 47,
-      "calibration_default_passed": 44,
-      "calibration_default_skipped": 3,
-      "project_passed": 34,
-      "project_skipped": 2,
-      "dependency_scan_exit_code": 1,
-      "dependency_scan_limitation": "OSV URLError; dependency lockfiles were not changed",
-      "real_media_evaluation": "not run; awaiting subject authorization"
-    },
-    "silhouette_follow_up": {
-      "texture_passed": 23,
-      "calibration_with_bundle_passed": 47,
-      "exit_code": 0,
-      "procedural_held_out_psnr_db": [
-        52.61,
-        55.26
-      ],
-      "fusion_seconds": 6.87,
-      "orbit_12_seconds": 2.61
-    },
-    "gaussian_qualification": {
-      "scope": "isolated local compatibility testing authorized by owner",
-      "publisher_verified_wheels": 20,
-      "torch": "2.14.1+cu126",
-      "gsplat": "1.5.3",
-      "gpu": "NVIDIA GeForce RTX 4070",
-      "driver": "621.40",
-      "torch_cuda": "12.6",
-      "nvcc": "12.1.66",
-      "torch_gradient": "correct numeric result; qualification failed because CPU and CUDA autograd processes exited 0xC0000005 at shutdown",
-      "gsplat_render_backward": "blocked by extension compilation on MSVC 14.29 and 14.51",
-      "record": "docs/stages/12/evidence.md#gaussian-wheel-qualification"
-    }
-  },
-  "implementation_commits": [
-    "5d018fa315756315dec13b3fbe46913d239accf5",
-    "12c23417bddfbede3ccaf6db9dad449c6804c8ba",
-    "553cd7b0a5ec058cc45f631a3b62b46404785f52"
-  ]
+    "python_and_e2e_passed": 234,
+    "python_and_e2e_skipped": 6,
+    "python_and_e2e_failed": 0,
+    "rust_contracts_passed": 4,
+    "rust_desktop_passed": 4,
+    "desktop_vite_build_exit": 0,
+    "release_binary": "apps/desktop/src-tauri/target/release/chehra-desktop.exe",
+    "benchmark_record": "docs/stages/32/benchmark.json",
+    "matrix_record": "docs/stages/37/matrix.md"
+  }
 }

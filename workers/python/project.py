@@ -896,6 +896,52 @@ class Service:
         save_prefs(self.home, prefs)
         return {}
 
+    # ---- studio operations (Stages 29-35)
+    def op_studio_hardware_probe(self) -> dict:
+        import studio_ops
+        return studio_ops.hardware_probe(self.home)
+
+    def op_studio_models_status(self) -> dict:
+        import studio_ops
+        return studio_ops.models_status()
+
+    def op_studio_viewport_render(self, yaw_deg=0.0, pitch_deg=0.0, zoom=1.0, jaw_open=0.0, blink=0.0, pass_id="rgb", width=192, height=144) -> dict:
+        import studio_ops
+        self._need()
+        return studio_ops.viewport_render(yaw_deg=yaw_deg, pitch_deg=pitch_deg, zoom=zoom, jaw_open=jaw_open, blink=blink, pass_id=pass_id, width=width, height=height)
+
+    def op_studio_masks_get(self) -> dict:
+        import studio_ops
+        return studio_ops.masks_get(self._need())
+
+    def op_studio_masks_save(self, mode="face-only", protect_non_target=True, protect_hands=True, protect_glass=True, feather_px=6) -> dict:
+        import studio_ops
+        return studio_ops.masks_save(self._need(), mode=mode, protect_non_target=protect_non_target, protect_hands=protect_hands, protect_glass=protect_glass, feather_px=feather_px)
+
+    def op_studio_provider_status(self) -> dict:
+        import studio_ops
+        return studio_ops.provider_status()
+
+    def op_studio_faceset_list(self) -> dict:
+        import studio_ops
+        return studio_ops.faceset_list(self._need())
+
+    def op_studio_faceset_export(self, name) -> dict:
+        import studio_ops
+        return studio_ops.faceset_export_demo(self._need(), name)
+
+    def op_studio_faceset_delete(self, name, confirmed=False) -> dict:
+        import studio_ops
+        return studio_ops.faceset_delete(self._need(), name, confirmed)
+
+    def op_studio_export_run(self, rel_path, codec="h264-mp4", width=256, height=256, preview_mode=True) -> dict:
+        import studio_ops
+        return studio_ops.export_run(self._need(), rel_path=rel_path, codec=codec, width=width, height=height, preview_mode=preview_mode)
+
+    def op_studio_diagnostics(self) -> dict:
+        import studio_ops
+        return studio_ops.diagnostics_bundle(self.home, self.project)
+
     def shutdown(self) -> None:
         project, self.project = self.project, None
         if project is None:

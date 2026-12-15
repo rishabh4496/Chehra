@@ -33,3 +33,5 @@ Stage 09 capture quality, hand-occlusion check, pose bins and coverage planner a
 Stage 10 coordinates, bundle adjustment, synthetic recovery and FLAME Open gate are in [0003-coordinates.md](docs/decisions/0003-coordinates.md), [Stage 10 evidence](docs/stages/10/evidence.md), `workers/python/calibration.py`, and `tests/calibration/test_calibration.py`.
 
 Stage 10 local evaluation, mapping, trust boundary and remaining review gates are in [evidence](docs/stages/10/evidence.md), [mapping](docs/stages/10/mapping.md) and [evaluation](docs/stages/10/evaluation.json).
+
+Stages 13–40 local Mesh-Texture modules, UI integration, exporter, benchmarks, user guide and Stage 40 review are in [Stages 29–34 evidence](docs/stages/29-34/evidence.md), [benchmark](docs/stages/32/benchmark.json), [requirements matrix](docs/stages/37/matrix.md), [User Guide](docs/USER_GUIDE.md), and [Stage 40 review](docs/stages/40/review.md).

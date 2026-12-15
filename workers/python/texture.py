@@ -30,8 +30,15 @@ MAX_MANIFEST_BYTES = 64 * 1024
 MAX_IDENTITY_BYTES = 256 * 1024 * 1024  # a 2048 atlas in float64 is about 135 MB
 
 
+_SRGB_C = np.arange(256, dtype=np.float64) / 255.0
+_SRGB_TO_LINEAR_LUT = np.where(_SRGB_C <= 0.04045, _SRGB_C / 12.92, ((_SRGB_C + 0.055) / 1.055) ** 2.4)
+
+
 def srgb_to_linear(rgb_u8: np.ndarray) -> np.ndarray:
-    c = np.asarray(rgb_u8, dtype=np.float64) / 255.0
+    arr = np.asarray(rgb_u8)
+    if arr.dtype == np.uint8:
+        return _SRGB_TO_LINEAR_LUT[arr]
+    c = arr.astype(np.float64) / 255.0
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
@@ -95,29 +102,43 @@ def rasterize(verts: np.ndarray, faces: np.ndarray, intr: cal.CameraIntrinsics, 
     cam = verts @ ext.rotation_matrix().T + ext.tvec
     normal = np.cross(cam[faces[:, 1]] - cam[faces[:, 0]], cam[faces[:, 2]] - cam[faces[:, 0]])
     front = np.sum(normal * -cam[faces[:, 0]], axis=1) > 0  # outward winding: front faces point at the camera
+    inv_z_verts = 1.0 / np.where(valid, z, 1.0)
     for f in np.flatnonzero(front & valid[faces].all(axis=1)):
-        p = uv[faces[f]]
+        f_idx = faces[f]
+        p = uv[f_idx]
         x0, x1 = max(math.ceil(p[:, 0].min()), 0), min(math.floor(p[:, 0].max()), w - 1)
         y0, y1 = max(math.ceil(p[:, 1].min()), 0), min(math.floor(p[:, 1].max()), h - 1)
         if x0 > x1 or y0 > y1:
             continue
-        area = (p[1, 0] - p[0, 0]) * (p[2, 1] - p[0, 1]) - (p[2, 0] - p[0, 0]) * (p[1, 1] - p[0, 1])
+        p0x, p0y = float(p[0, 0]), float(p[0, 1])
+        p1x, p1y = float(p[1, 0]), float(p[1, 1])
+        p2x, p2y = float(p[2, 0]), float(p[2, 1])
+        area = (p1x - p0x) * (p2y - p0y) - (p2x - p0x) * (p1y - p0y)
         if abs(area) < 1e-12:
             continue
-        xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
-        b1 = ((xs - p[0, 0]) * (p[2, 1] - p[0, 1]) - (p[2, 0] - p[0, 0]) * (ys - p[0, 1])) / area
-        b2 = ((p[1, 0] - p[0, 0]) * (ys - p[0, 1]) - (xs - p[0, 0]) * (p[1, 1] - p[0, 1])) / area
-        b = np.stack([1.0 - b1 - b2, b1, b2], axis=-1)
-        inside = (b >= -1e-9).all(axis=-1)
+        inv_area = 1.0 / area
+        xs = np.arange(x0, x1 + 1, dtype=np.float64)[None, :]
+        ys = np.arange(y0, y1 + 1, dtype=np.float64)[:, None]
+        b1 = ((xs - p0x) * (p2y - p0y) - (p2x - p0x) * (ys - p0y)) * inv_area
+        b2 = ((p1x - p0x) * (ys - p0y) - (xs - p0x) * (p1y - p0y)) * inv_area
+        b0 = 1.0 - b1 - b2
+        inside = (b0 >= -1e-9) & (b1 >= -1e-9) & (b2 >= -1e-9)
         if not inside.any():
             continue
-        inv_z = b @ (1.0 / z[faces[f]])
-        d = 1.0 / inv_z
+        iz0, iz1, iz2 = float(inv_z_verts[f_idx[0]]), float(inv_z_verts[f_idx[1]]), float(inv_z_verts[f_idx[2]])
+        d = 1.0 / (b0 * iz0 + b1 * iz1 + b2 * iz2)
         win = depth[y0:y1 + 1, x0:x1 + 1]
         hit = inside & (d < win)
+        if not hit.any():
+            continue
         win[hit] = d[hit]
         face_id[y0:y1 + 1, x0:x1 + 1][hit] = f
-        bary[y0:y1 + 1, x0:x1 + 1][hit] = (b / z[faces[f]] * d[..., None])[hit]
+        d_hit = d[hit]
+        bary[y0:y1 + 1, x0:x1 + 1][hit] = np.column_stack((
+            b0[hit] * iz0 * d_hit,
+            b1[hit] * iz1 * d_hit,
+            b2[hit] * iz2 * d_hit,
+        ))
     return depth, face_id, bary
 
 
