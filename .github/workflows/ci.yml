@@ -39,6 +39,8 @@ jobs:
         run: python -m compileall -q scripts workers tests
       - name: Python tests
         run: python -B -m unittest discover -s tests/ipc -v
+      - name: Scheduler tests
+        run: python -B -m unittest discover -s tests/scheduler -v
       - name: Registry tests
         run: python -B -m unittest discover -s tests/registry -v
       - name: Charter tests
