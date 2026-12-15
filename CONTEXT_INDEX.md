@@ -26,3 +26,5 @@ Use the `evidence` field in project state to find the current stage's evidence. 
 Stage 08 consent, ingestion and detector setup are documented in [Stage 08 evidence](docs/stages/08/evidence.md). Current real-fixture results and review status are in [authorized validation](docs/stages/08/authorized-validation.md) and [re-review](docs/stages/08/re-review.md).
 
 Stage 09 capture quality, hand-occlusion check, pose bins and coverage planner are in [Stage 09 evidence](docs/stages/09/evidence.md) and [Stage 09 fix](docs/stages/09/fix.md).
+
+Stage 10 coordinates, bundle adjustment, synthetic recovery and FLAME Open gate are in [0003-coordinates.md](docs/decisions/0003-coordinates.md), [Stage 10 evidence](docs/stages/10/evidence.md), `workers/python/calibration.py`, and `tests/calibration/test_calibration.py`.

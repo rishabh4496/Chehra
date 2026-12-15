@@ -1,10 +1,9 @@
-# Stage 09 handoff
+# Stage 10 handoff
 
-Status **AWAITING_REVIEW**. Independent re-review required before Stage 10.
+Status **BLOCKED**. Do not advance to Stage 11.
 
-- Owner Gemini 4 Hydrogen (High). Worktree `G:\workspace\Chehra-stage09`. Branch `stage/09-capture-planning`. Implementation `7607647c15bd027314cc9b66582811354d6ba8a2` (fix follow-up on `cca6dfd`, based on approved Stage 08 `92ed2a8`).
-- Read [STAGE_CURRENT.md](STAGE_CURRENT.md), [fix.md](docs/stages/09/fix.md), and [evidence.md](docs/stages/09/evidence.md).
-- Remaining limits outside repo/Git control: private owner fixtures for real-photograph threshold/pose calibration (`test_authorized_reference_review`), and non-hand occlusion (glasses/hair) pending approved segmentation weights.
-- Preferred reviewer: `Sonnet Medium` (Codex fallback authorized only if unavailable). Do not advance to Stage 10 until independent approval of `7607647` is recorded.
-
-Re-review recorded in [re-review.md](docs/stages/09/re-review.md): APPROVED WITH LIMITATIONS, no blocking findings, ten non-blocking findings. The project owner accepted the reviewer on 2026-12-15: Stage 09 COMPLETE, Stage 10 may start.
+- Owner Gemini 4 Hydrogen (High) (playbook owner `Luna 6 XHigh` unavailable). Worktree `G:\workspace\Chehra-stage10`. Branch `stage/10-camera-fitting`. Implementation `d21e0b2c14378314c526ad46dfaf0731e7a9e84a`, based on approved Stage 09 `007b34a1491ce0290fc1da3dd8fddcd206f4a372`.
+- Read [STAGE_CURRENT.md](STAGE_CURRENT.md), [evidence.md](docs/stages/10/evidence.md), and [0003-coordinates.md](docs/decisions/0003-coordinates.md).
+- Blockers to clear before independent review (`Opus High` preferred, Codex fallback authorized):
+  1. Complete legal review and owner download of `flame2023_Open.pkl`, convert in a sandbox to `safetensors`, and approve `flame-2023-open` with exact SHA-256 and size in `registry/models.json`.
+  2. Run Stage 10 fitting and held-out real-view reprojection on authorized real captures (`CHEHRA_STAGE08_AUTHORIZED_CONFIG`).

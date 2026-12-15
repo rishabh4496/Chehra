@@ -1,46 +1,48 @@
 {
   "schema_version": 1,
-  "stage": "09",
-  "status": "COMPLETE",
-  "review": "APPROVED",
-  "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
+  "stage": "10",
+  "status": "BLOCKED",
+  "review": "PENDING",
+  "commit": "d21e0b2c14378314c526ad46dfaf0731e7a9e84a",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [],
+  "blockers": [
+    "flame-2023-open remains quarantined in registry/models.json (sha256: null, size: null) pending legal review, owner account download, and sandboxed pickle-free conversion.",
+    "Held-out real-view reprojection requires private authorized captures (CHEHRA_STAGE08_AUTHORIZED_CONFIG) unavailable in this session."
+  ],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
-  "next_stage": "10",
-  "advance_allowed": true,
-  "review_record": "docs/stages/09/re-review.md",
+  "next_stage": "11",
+  "advance_allowed": false,
+  "review_record": null,
   "previous_stage": {
-    "stage": "08",
-    "commit": "d4a77b006cc2c8e3f6273c6d20ff8fdee7761087",
-    "closure_commit": "92ed2a8c22ad7ac4ebd3aafa1f05079f8d2fa288",
+    "stage": "09",
+    "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
+    "closure_commit": "007b34a1491ce0290fc1da3dd8fddcd206f4a372",
     "review": "APPROVED",
-    "review_record": "docs/stages/08/re-review.md"
+    "review_record": "docs/stages/09/re-review.md"
   },
   "token_usage": null,
   "worktree": {
     "owner": "Gemini 4 Hydrogen (High)",
-    "path": "G:\\workspace\\Chehra-stage09",
-    "branch": "stage/09-capture-planning"
+    "path": "G:\\workspace\\Chehra-stage10",
+    "branch": "stage/10-camera-fitting"
   },
-  "evidence": "docs/stages/09/fix.md",
+  "evidence": "docs/stages/10/evidence.md",
   "reviewer": {
-    "preferred": "Sonnet Medium",
-    "actual": "Fresh-context Claude subagent (same model family as the Stage 09 author), started by Claude Sonnet 5.5",
-    "verdict": "APPROVED_WITH_LIMITATIONS",
-    "record": "docs/stages/09/re-review.md",
-    "note": "Earlier Gemini 4 Hydrogen High review of cca6dfd exists only locally (29a25d7) and is not part of this branch.",
-    "owner_acceptance": "2026-12-15: the project owner accepted a fresh-context same-family reviewer for Stage 09 and asked to unblock Stage 10."
+    "preferred": "Opus High",
+    "actual": null,
+    "verdict": null
   },
   "validation": {
+    "calibration_tests_passed": 3,
+    "pinned_runtime_calibration_tests_passed": 3,
     "reference_tests_passed": 36,
     "project_tests_passed": 35,
     "project_tests_skipped": 1,
@@ -48,16 +50,10 @@
     "registry_tests_passed": 31,
     "scheduler_tests_passed": 9,
     "charter_tests_passed": 9,
-    "desktop_rust_tests_passed": 4,
-    "tauri_native_launch_exit_code": 0,
-    "e2e_run": 6,
-    "e2e_skipped": 1,
-    "signed_model_smoke_passed": true,
-    "pinned_runtime_reference_tests_passed": 36,
-    "known_angle_grid": "17 yaw x 9 pitch",
-    "real_face_run": false,
-    "osv_packages": 459,
-    "osv_findings": 0,
+    "synthetic_nme_iod": 0.001805,
+    "synthetic_held_out_nme_iod": 0.000394,
+    "real_flame_open_fit": false,
+    "real_held_out_view_run": false,
     "exit_code": 0
   },
   "published_baseline": "3334cfb6a9a2cc8656d0557800deb2159bfe7831"

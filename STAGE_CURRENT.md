@@ -1,8 +1,6 @@
-# Stage 09 - Capture quality and coverage planning
+# Stage 10 - Camera calibration and FLAME Open fitting
 
-Status **COMPLETE**. Post-review limitation fixes `7607647` committed on `stage/09-capture-planning` in `G:\workspace\Chehra-stage09`; stopped for independent re-review (`Sonnet Medium` preferred, Codex fallback authorized).
+Status **BLOCKED**. Implementation `d21e0b2` is committed on `stage/10-camera-fitting` in `G:\workspace\Chehra-stage10`. Stage 10 cannot pass its full acceptance gate or advance until `flame-2023-open` is legally cleared, downloaded by the owner, converted safely, and pinned in `registry/models.json`, and held-out real-view reprojection is run on private authorized captures.
 
-Adds verified optional `mediapipe-hand-landmarker` occlusion detection, ARIA accessibility-tree assertions, signed-model E2E smoke pass (Face + Hand landmarkers), and native Tauri launch verification. Real-photograph threshold calibration and glasses/hair occlusion remain documented limits pending private authorized fixtures and approved segmentation weights. See [fix.md](docs/stages/09/fix.md) and [evidence.md](docs/stages/09/evidence.md). Stage 10 stays gated.
-
-
-Independent re-review of the fixes (fresh-context Claude subagent): **APPROVED WITH LIMITATIONS**, see [re-review.md](docs/stages/09/re-review.md). The project owner accepted this reviewer on 2026-12-15. **COMPLETE; Stage 10 may start**, respecting the limitations and non-blocking findings in the re-review.
+- Implemented [0003-coordinates.md](docs/decisions/0003-coordinates.md), [calibration.py](workers/python/calibration.py) (perspective intrinsics/extrinsics, $SO(3)$ bundle adjustment, shared shape + per-view pose/expression, Huber + silhouette losses, outlier rejection, confidence atlas, fail-closed `flame-2023-open` loader), and [test_calibration.py](tests/calibration/test_calibration.py).
+- Synthetic known-camera recovery and held-out synthetic reprojection pass (`nme_iod = 0.001805`, held-out `0.000394`, zero NaNs, no mirrored geometry). See [evidence.md](docs/stages/10/evidence.md).
