@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "stage": "10",
-  "status": "AWAITING_REVIEW",
-  "review": "PENDING",
+  "status": "BLOCKED",
+  "review": "CHANGES_REQUIRED",
   "commit": "0f655dbb581e00ea4cd4e130d1bd14b4e4390d17",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -10,8 +10,7 @@
     "revision": "2.0"
   },
   "blockers": [
-    "Independent review of the install-all fix and the revised held-out protocol (the third reviewer wrote both, so a different reviewer is needed).",
-    "On real held-out views the fitted identity does not beat the template head (NME 0.0831/0.0930 vs 0.0821/0.0926). The reviewer must decide whether the gate's held-out reprojection is met.",
+    "Held-out comparison uses a shape-dependent normalizer; in pixels the fitted identity beats the template (12.5/12.4 vs 13.3/13.4 px). Use one shared normalizer, rerun and correct the recorded conclusion (review-4 B1).",
     "Trusted release signing identity and deployment allowlist not provisioned."
   ],
   "review_policy": {
@@ -21,7 +20,7 @@
   },
   "next_stage": "11",
   "advance_allowed": false,
-  "review_record": "docs/stages/10/review-3.md",
+  "review_record": "docs/stages/10/review-4.md",
   "previous_stage": {
     "stage": "09",
     "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
@@ -51,6 +50,12 @@
         "a5a1a4d"
       ],
       "owner_licence_confirmation": "Owner confirmed acceptance of the FLAME 2023 Open content restrictions directly to the reviewer on 2026-12-16."
+    },
+    "fourth_review": {
+      "actual": "fresh-context Claude Opus 5.5 subagent (same family as the c20a1cd author)",
+      "verdict": "CHANGES_REQUIRED",
+      "record": "docs/stages/10/review-4.md",
+      "reviewed_commit": "c20a1cdfeb39"
     }
   },
   "validation": {

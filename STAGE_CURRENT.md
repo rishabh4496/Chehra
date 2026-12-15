@@ -10,3 +10,5 @@ Status **BLOCKED** pending independent review and release trust provisioning. Lo
 Third independent review: **CHANGES REQUIRED**. See [review-3.md](docs/stages/10/review-3.md). Fix install-all for local-only entries, redo the held-out evaluation with a yaw-spanning train split and true held-out scoring, and have the owner confirm the licence acceptance.
 
 Third-review findings fixed (install-all, held-out protocol); awaiting a different reviewer. Real held-out NME 0.0831/0.0930 does not beat the template baseline 0.0821/0.0926. See [review-3.md](docs/stages/10/review-3.md).
+
+Fourth review: **CHANGES REQUIRED**. The fitted-vs-template comparison used different normalizers; in pixels the fitted identity is better. See [review-4.md](docs/stages/10/review-4.md). The "does not beat the template" statements above are superseded.
