@@ -78,37 +78,31 @@ def collect(frames, task_bytes):
             try:
                 obs = cal.chehra_observation_from_mediapipe(
                     np.array([[p.x, p.y] for p in result.face_landmarks[0]]), w, h)
-                rot = cal.project_to_so3(np.asarray(matrix)[:3, :3])
             except cal.CalibrationError:
                 continue
-            selected.append((i, yaw, pitch, digest, obs, rot))
+            selected.append((i, yaw, pitch, digest, obs))
     return selected
 
 
+COMPONENTS = ((10, 6), (50, 10))
+
+
 def initial_camera(asset, sample, intr, use=None):
-    """Initial pose from MediaPipe's rotation; depth and centre from the eye corners, or from `use` landmarks."""
-    rot = np.diag([1.0, -1.0, -1.0]) @ sample[5]
+    """Weak-perspective pose from the `use` landmarks only (default: every usable one); the fit refines it."""
     obs = sample[4]
-    if use is not None:  # held-out scoring: never look at the scored landmarks
-        world = asset.v_template[asset.landmark_indices[use]] @ rot.T
-        px = obs.landmarks_px[use]
-        spread_m = float(np.sqrt(((world[:, :2] - world[:, :2].mean(0)) ** 2).sum(1).mean()))
-        spread_px = float(np.sqrt(((px - px.mean(0)) ** 2).sum(1).mean()))
-        z = max(intr.fx * spread_m / max(spread_px, 1.0), 0.15)
-        centre = px.mean(axis=0)
-        t = np.array([(centre[0] - intr.cx) * z / intr.fx,
-                      (centre[1] - intr.cy) * z / intr.fy, z]) - world.mean(axis=0)
-        return cal.CameraExtrinsics(cal.matrix_to_rodrigues(rot), t)
-    a, b = asset.iod_pair
-    eye_world = asset.v_template[asset.landmark_indices[[a, b]]]
-    eye_cam = eye_world @ rot.T
-    eye_px = obs.landmarks_px[[a, b]]
-    distance = np.linalg.norm(eye_world[0] - eye_world[1]) * intr.fx / max(
-        float(np.linalg.norm(eye_px[0] - eye_px[1])), 1)
-    z = max(float(distance), 0.15)
-    centre = eye_px.mean(axis=0)
+    if use is None:
+        use = np.flatnonzero(obs.landmark_weights > 0)
+    world = asset.v_template[asset.landmark_indices[use]]
+    px = obs.landmarks_px[use]
+    centred = world - world.mean(axis=0)
+    affine = np.linalg.lstsq(centred, (px - px.mean(axis=0)) / [intr.fx, intr.fy], rcond=None)[0].T
+    u, s, vt = np.linalg.svd(affine, full_matrices=False)  # affine rows = first two rotation rows / depth
+    rows = u @ vt
+    rot = np.vstack([rows, np.cross(rows[0], rows[1])])
+    z = max(1.0 / float(s.mean()), 0.15)
+    centre = px.mean(axis=0)
     t = np.array([(centre[0] - intr.cx) * z / intr.fx,
-                  (centre[1] - intr.cy) * z / intr.fy, z]) - eye_cam.mean(axis=0)
+                  (centre[1] - intr.cy) * z / intr.fy, z]) - rot @ world.mean(axis=0)
     return cal.CameraExtrinsics(cal.matrix_to_rodrigues(rot), t)
 
 
@@ -126,36 +120,42 @@ def run(config, head, task, signature, signers):
     task_bytes = bounded_read(task, pin["size"])
     if len(task_bytes) != pin["size"] or hashlib.sha256(task_bytes).hexdigest() != pin["sha256"]:
         raise ValueError("face landmarker does not match signed pin")
-    asset = cal.load_approved_flame_asset(
-        asset_path=head, signature=signature, allowed_signers=signers).with_components(10, 6)
+    full = cal.load_approved_flame_asset(asset_path=head, signature=signature, allowed_signers=signers)
     frames = sample_frames(video)
     samples = collect(frames, task_bytes)
     if len(samples) < 5:
         raise ValueError(f"need five distinct single-face samples, got {len(samples)}")
     train, held = split_views(samples)
     h, w = frames.shape[1:3]
-    focal = 1.2 * max(w, h)  # fixed heuristic, not a calibrated camera
+    focal = 1.2 * max(w, h)  # shortcut: fixed heuristic focal, replace with a calibrated camera when one exists
     intr = cal.CameraIntrinsics(focal, focal, w / 2, h / 2, w, h)
-    fit = cal.fit_multiview(asset, [s[4] for s in train], intr,
-                            [initial_camera(asset, s, intr) for s in train],
-                            optimize_intrinsics=False, max_iters=35)
-    results = [dict({"sample_index": s[0], "yaw_deg": s[1], "pitch_deg": s[2]},
-                    **compare_to_template(asset, intr, s, fit.shape)) for s in held]
+    runs = []
+    for n_shape, n_expr in COMPONENTS:  # every configuration is reported; none is chosen on the held-out views
+        asset = full.with_components(n_shape, n_expr)
+        fit = cal.fit_multiview(asset, [s[4] for s in train], intr,
+                                [initial_camera(asset, s, intr) for s in train],
+                                optimize_intrinsics=False, max_iters=35)
+        results = [dict({"sample_index": s[0], "yaw_deg": s[1], "pitch_deg": s[2]},
+                        **compare_to_template(asset, intr, s, fit.shape)) for s in held]
+        runs.append({"components": {"shape": n_shape, "expression": n_expr},
+                     "shape_coefficient_norm": float(np.linalg.norm(fit.shape)),
+                     "train_inlier_residual_nme_2d_iod": fit.nme_iod, "train_rejected": fit.rejected_outliers,
+                     "train_termination": fit.termination, "held_out": results,
+                     "mean_held_out_nme": float(np.mean([r["held_out_nme"] for r in results])),
+                     "mean_template_baseline_nme": float(np.mean([r["template_baseline_nme"] for r in results]))})
     return {"decoded_frames": len(frames), "distinct_single_face_samples": len(samples),
             "train": [{"sample_index": s[0], "yaw_deg": s[1]} for s in train],
             "buffer_views_excluded": len(samples) - len(train) - len(held),
             "train_yaw_span_deg": round(max(s[1] for s in train) - min(s[1] for s in train), 1),
-            "train_inlier_residual_nme_2d_iod": fit.nme_iod, "train_rejected": fit.rejected_outliers,
-            "train_termination": fit.termination, "held_out": results,
-            "mean_held_out_nme": float(np.mean([r["held_out_nme"] for r in results])),
-            "mean_template_baseline_nme": float(np.mean([r["template_baseline_nme"] for r in results])),
+            "runs": runs,
             "protocol": ("Hold out the two most turned views and drop training views within 5 degrees of them. "
-                         "For each held-out view, fit pose and expression on half of its landmarks with the shape "
-                         "frozen and score the other half, then swap halves; initialization uses only the fitted "
-                         "half. Fitted and template errors share one normalizer per view: the template head's "
-                         "eye-corner distance projected at the head origin's depth from the template fit, so it "
-                         "does not shrink with yaw and does not depend on the shape being scored."),
-            "components": {"shape": 10, "expression": 6}, "intrinsics": "fixed heuristic",
+                         "Every camera starts from a weak-perspective pose solved from the landmarks it is fitted "
+                         "on. For each held-out view, fit pose and expression on half of its landmarks with the "
+                         "shape frozen and score the other half, then swap halves, so no scored landmark reaches "
+                         "the fit or its initialization. Fitted and template errors share one normalizer per view: "
+                         "the template head's eye-corner distance projected at the head origin's depth from the "
+                         "template fit, so it does not shrink with yaw and does not depend on the shape scored."),
+            "intrinsics": "fixed heuristic",
             "head_sha256": sha256(head), "video_sha256": cfg["video_sha256"],
             "task_sha256": pin["sha256"], "consent": "owner-confirmed local fitting and evaluation"}
 

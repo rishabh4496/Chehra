@@ -18,3 +18,5 @@ Fourth-review fixes in: shared normalizer, leak-free init, yaw buffer, quarantin
 Fifth review (fresh-context Claude subagent, same family as the fix author): **APPROVED WITH LIMITATIONS** for code and evidence. See [review-5.md](docs/stages/10/review-5.md). Stage 10 stays BLOCKED on the release signing identity and on acceptance of a same-family review.
 
 The owner accepted the fifth review on 2026-12-16. The only remaining blocker is the release signing identity.
+
+Post-acceptance changes (leak-free initialization, 10x6 and 50x10 reported) need review; see review-5.md. Blockers: that review and the release signing identity.

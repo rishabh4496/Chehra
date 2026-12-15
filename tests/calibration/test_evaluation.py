@@ -54,9 +54,7 @@ def synthetic_sample(asset, intr, yaw, shape, noise=0.0, seed=0):
     verts = cal.deform_vertices(asset, shape, np.zeros(asset.exprdirs.shape[2]))
     uv, _, _ = cal.project_points(verts[asset.landmark_indices], intr, ext)
     uv = uv + np.random.default_rng(seed).normal(0, noise, uv.shape)
-    # initial_camera converts a MediaPipe-style rotation with diag(1, -1, -1); invert that here.
-    return (seed, yaw, 0.0, None, cal.ViewObservation(uv, np.ones(len(uv))),
-            np.diag([1.0, -1.0, -1.0]) @ ext.rotation_matrix())
+    return (seed, yaw, 0.0, None, cal.ViewObservation(uv, np.ones(len(uv))))
 
 
 class HeldOutProtocolTests(unittest.TestCase):
@@ -96,6 +94,23 @@ class HeldOutProtocolTests(unittest.TestCase):
                                result["held_out_mean_px"] / result["template_baseline_mean_px"], places=12)
         same = evaluation.compare_to_template(self.asset, self.intr, sample, np.zeros(4))
         self.assertEqual(same["held_out_nme"], same["template_baseline_nme"])
+
+    def test_initial_pose_comes_from_the_given_landmarks_only(self):
+        for yaw in (0.0, -40.0, 60.0):
+            truth = _look_at_extrinsics(yaw, 0.0, 0.55)
+            sample = synthetic_sample(self.asset, self.intr, yaw, np.zeros(4))
+            half = np.arange(0, len(self.asset.landmark_indices), 2)
+            guess = evaluation.initial_camera(self.asset, sample, self.intr, use=half)
+            delta = guess.rotation_matrix() @ truth.rotation_matrix().T
+            angle = np.degrees(np.arccos(np.clip((np.trace(delta) - 1) / 2, -1, 1)))
+            with self.subTest(yaw=yaw):
+                self.assertLess(angle, 6.0)  # weak perspective at 0.55 m; the fit refines it
+                self.assertAlmostEqual(guess.tvec[2], 0.55, delta=0.03)
+                self.assertGreater(np.linalg.det(guess.rotation_matrix()), 0)
+            poisoned = synthetic_sample(self.asset, self.intr, yaw, np.zeros(4))
+            poisoned[4].landmarks_px[1::2] += 500.0  # moving the unused landmarks must not move the guess
+            again = evaluation.initial_camera(self.asset, poisoned, self.intr, use=half)
+            self.assertTrue(np.allclose(again.rvec, guess.rvec) and np.allclose(again.tvec, guess.tvec))
 
     def test_scored_landmarks_never_reach_the_fit_or_its_initialization(self):
         sample = synthetic_sample(self.asset, self.intr, -40.0, self.shape)

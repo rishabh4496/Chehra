@@ -263,6 +263,11 @@ class VerifierTests(unittest.TestCase):
             self.assertEqual(models.main(["install", "--dest", str(self.dest)]), 0)
         self.assertIn("failed verification and was quarantined", out.getvalue())
         self.assertFalse((self.dest / "local.task").exists())
+        (self.dest / "local.task").write_bytes(b"corrupt")  # an explicit id fails and says so too
+        err = io.StringIO()
+        with mock.patch.object(models, "load", return_value=registry), contextlib.redirect_stderr(err):
+            self.assertEqual(models.main(["install", "local", "--dest", str(self.dest)]), 1)
+        self.assertIn("failed verification and was quarantined", err.getvalue())
 
     def test_validation_rejects_unsafe_approvals(self):
         base = self.good()

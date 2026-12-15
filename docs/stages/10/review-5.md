@@ -35,3 +35,10 @@ Release signing identity, a real network install, concurrent installs, the proje
 ## Owner acceptance (2026-12-16)
 
 The owner was told this review is same-family with the fix author and answered "Yes, accept". The review counts as Stage 10's independent review with its limitations. The release signing identity remains the only blocker; Stage 11 stays gated until it is provisioned.
+
+## Changes after owner acceptance (2026-12-16, Claude Opus 5.5; not covered by this review)
+
+- Findings 3 and 4: `initial_camera` now solves a weak-perspective pose from only the landmarks being fitted, for training and held-out views alike; MediaPipe's whole-mesh transform is no longer read. A test checks the start is within 6° and 3 cm on synthetic heads at 0°, −40° and 60°, and that moving the unused landmarks does not move it. Training at 10x6 now converges; held-out numbers are unchanged to 4 decimals.
+- Finding 5 and review-4 N1: the evaluation reports 10x6 and 50x10. 50x10 lowers held-out error to 8.3/7.4 px but with a shape coefficient norm of 95.7, an implausible face, so it is recorded as a warning, not an improvement.
+- Finding 7: a test now covers the explicit-id corrupt-file message. Concurrent installers remain untested.
+- Not removable in code: the release signing identity, one subject and one video, the heuristic focal length, metric 3D accuracy, and review-4 N2 (the −40.7° leave-one-out failure, which is outside this protocol).
