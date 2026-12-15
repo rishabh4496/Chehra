@@ -21,6 +21,7 @@ REASONS = {
     "No finite landmarks": "The face could not be located; retake it facing the camera in even light.",
     "Face crop too small": "Move closer or use a higher-resolution image; the face needs at least 32 pixels across.",
     "Face is cut off by the image edge": "Re-frame so the whole face, from forehead to chin and both ears, is inside the picture.",
+    "Face is partially occluded by a hand": "Move hands or objects away from the face and retake in even light.",
     "Face is underexposed or overexposed": "Retake in even, diffuse light and avoid backlight or direct flash.",
     "Face appears blurred": "Hold the camera steady and refocus on the face, or use a sharper frame.",
     "Pose unavailable": "The head pose could not be measured; retake with the face clearly visible and unobstructed.",
@@ -74,6 +75,22 @@ def measure(crop, np):
     lap = 4 * crop[1:-1, 1:-1] - crop[:-2, 1:-1] - crop[2:, 1:-1] - crop[1:-1, :-2] - crop[1:-1, 2:]
     return {"sharpness": round(float(lap.var()), 1), "dark": round(float((crop <= 16).mean()), 3),
             "bright": round(float((crop >= 240).mean()), 3)}
+
+
+def hand_occluded(box, hands):
+    """True when at least two finite landmarks of a detected hand fall inside the face box."""
+    if not box or not hands:
+        return False
+    left, top, right, bottom = box
+    for hand in hands:
+        inside = sum(
+            1 for pt in hand
+            if math.isfinite(pt.x) and math.isfinite(pt.y)
+            and left <= pt.x <= right and top <= pt.y <= bottom
+        )
+        if inside >= 2:
+            return True
+    return False
 
 
 def warnings(yaw, pitch, blend):

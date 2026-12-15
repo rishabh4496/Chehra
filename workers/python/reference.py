@@ -1,6 +1,7 @@
 """Consent-bound, local reference ingestion and human review."""
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -54,7 +55,8 @@ def summary(project):
                         bins[label] += 1
     # Detailed candidate arrays are fetched one image or video frame at a time.
     rows = [{**{k: item[k] for k in ("id", "name", "state", "reason")}, "advice": capture.advice(item["reason"]),
-             "video": item.get("video", False)} for item in data["items"]] if data else []
+             "video": item.get("video", False), "hand_occlusion_checked": item.get("hand_occlusion_checked")}
+            for item in data["items"]] if data else []
     return {"consent": data["consent"] if data else None, "items": rows, "coverage": bins,
             "plan": capture.plan(samples), "duplicates": _duplicates(data),
             "removable_imports": len(data.get("added_media", ())) if data else 0}
@@ -176,19 +178,22 @@ def _frames(path, video, Image, ImageOps):
         yield Image.frombytes("RGB", (VIDEO_EDGE, VIDEO_EDGE), output[offset:offset + size])
 
 
-def _model_bytes():
+def _verified_bundle(artifact_id, *, optional=False):
     # Use the existing installer verifier and a separate operator-provisioned trust anchor.
     scripts = str(ROOT / "scripts")
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
     import models
     try:
+        dest = Path(os.environ.get("CHEHRA_MODEL_DIR") or models.DEFAULT_DEST)
         registry = models.load(signature=Path(os.environ["CHEHRA_MODEL_SIGNATURE"]),
                                allowed_signers=Path(os.environ["CHEHRA_MODEL_ALLOWED_SIGNERS"]),
                                require_signature=True)
-        entry = models.pick(registry, ["mediapipe-face-landmarker"])[0]
-        path = Path(models.DEFAULT_DEST) / entry["filename"]
-        if entry["size"] > 8 * 1024 * 1024 or models.regular_stat(path) is None:
+        entry = models.pick(registry, [artifact_id])[0]
+        path = dest / entry["filename"]
+        if optional and not path.exists() and not path.is_symlink():
+            return None
+        if entry["size"] > 16 * 1024 * 1024 or models.regular_stat(path) is None:
             raise ValueError("Missing or oversized model")
         with path.open("rb") as f:
             blob = f.read(entry["size"] + 1)
@@ -197,6 +202,16 @@ def _model_bytes():
         return blob
     except (ValueError, OSError, KeyError, models.RegistryError, models.VerificationError) as exc:
         raise p.ProjectError("model_unverified", "Install the approved Face Landmarker with the signed registry and configured trust file.") from exc
+
+
+def _model_bytes():
+    return _verified_bundle("mediapipe-face-landmarker", optional=False)
+
+
+def _hand_model_bytes():
+    if "CHEHRA_MODEL_SIGNATURE" not in os.environ or "CHEHRA_MODEL_ALLOWED_SIGNERS" not in os.environ:
+        return None
+    return _verified_bundle("mediapipe-hand-landmarker", optional=True)
 
 
 def _detector_bytes(model):
@@ -284,6 +299,10 @@ def analyze(project, item_id):
     except ImportError as exc:
         raise p.ProjectError("runtime_missing", "The reviewed MediaPipe, NumPy and Pillow runtime must be installed.") from exc
     model = _model_bytes()
+    hand_model = _hand_model_bytes()
+    has_hand_api = hasattr(mp.tasks.vision, "HandLandmarker") and hasattr(mp.tasks.vision, "HandLandmarkerOptions")
+    if hand_model is not None and not has_hand_api:
+        hand_model = None
     path = project.verified_asset(item["sha"])
     frames = []
     seen = set()
@@ -293,8 +312,15 @@ def analyze(project, item_id):
     detector_options = mp.tasks.vision.FaceDetectorOptions(
         base_options=mp.tasks.BaseOptions(model_asset_buffer=_detector_bytes(model)))
     try:
-        with mp.tasks.vision.FaceLandmarker.create_from_options(options) as engine, \
-                mp.tasks.vision.FaceDetector.create_from_options(detector_options) as detector:
+        with contextlib.ExitStack() as stack:
+            engine = stack.enter_context(mp.tasks.vision.FaceLandmarker.create_from_options(options))
+            detector = stack.enter_context(mp.tasks.vision.FaceDetector.create_from_options(detector_options))
+            hand_engine = None
+            if hand_model is not None:
+                hand_opts = mp.tasks.vision.HandLandmarkerOptions(
+                    base_options=mp.tasks.BaseOptions(model_asset_buffer=hand_model), num_hands=2)
+                hand_engine = stack.enter_context(
+                    mp.tasks.vision.HandLandmarker.create_from_options(hand_opts))
             for image in _frames(path, item["video"], Image, ImageOps):
                 key = _dhash(image, np)
                 if any((key ^ other).bit_count() <= NEAR_DUPLICATE_BITS for other in seen):
@@ -306,9 +332,14 @@ def analyze(project, item_id):
                 result = engine.detect(frame)
                 matrices = result.facial_transformation_matrixes
                 blends = result.face_blendshapes
+                hands = hand_engine.detect(frame).hand_landmarks if hand_engine is not None else []
                 faces = [_face_item(points, matrices[i] if i < len(matrices) else None, pixels, np,
                                     blends[i] if i < len(blends) else None)
                          for i, points in enumerate(result.face_landmarks)]
+                for face in faces:
+                    if face["reason"] is None and capture.hand_occluded(face["box"], hands):
+                        face["reason"] = "Face is partially occluded by a hand"
+                        face["advice"] = capture.advice(face["reason"])
                 scores = _detection_scores(faces, detector.detect(frame).detections, image.width, image.height)
                 for face, score in zip(faces, scores):
                     face["detection_confidence"] = score
@@ -316,7 +347,8 @@ def analyze(project, item_id):
     except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as exc:
         raise p.ProjectError("analysis_failed", "The original could not be decoded or the approved detector could not run.") from exc
     project.verified_asset(item["sha"])
-    item.update(frames=frames, state="review" if any(f["faces"] for f in frames) else "rejected",
+    item.update(frames=frames, hand_occlusion_checked=hand_model is not None,
+                state="review" if any(f["faces"] for f in frames) else "rejected",
                 reason=None if any(f["faces"] for f in frames) else "No distinct sample contains a face")
     _save(project, data)
     return {"reference": summary(project), "project": project.status()}

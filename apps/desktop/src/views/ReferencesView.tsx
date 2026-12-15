@@ -11,7 +11,7 @@ type ReferenceSet = {
   removable_imports: number;
   plan: Plan;
   duplicates: number;
-  items: { id: number; name: string; state: string; reason: string | null; advice: string | null; video: boolean }[];
+  items: { id: number; name: string; state: string; reason: string | null; advice: string | null; video: boolean; hand_occlusion_checked?: boolean | null }[];
 };
 type Candidate = { box: number[] | null; yaw: number | null; pitch?: number | null; reason: string | null; advice?: string | null; warnings?: string[]; landmark_confidence: number | null; detection_confidence?: number | null };
 type Detail = { preview: string; frame_count: number; faces: Candidate[]; reason: string | null };
@@ -124,7 +124,8 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
               {data.items.map((item) => (
                 <li key={item.id}>
                   <div className="row-wrap">
-                    <strong>{item.name}</strong><span>{item.state}{item.reason ? ` · ${item.reason}` : ""}{item.advice ? `. ${item.advice}` : ""}</span>
+                    <strong>{item.name}</strong><span>{item.state}{item.reason ? ` · ${item.reason}` : ""}{item.advice ? `. ${item.advice}` : ""}
+                      {item.hand_occlusion_checked === true ? " · Hand-occlusion check active" : item.hand_occlusion_checked === false ? " · Hand-occlusion check inactive (inspect manually)" : ""}</span>
                     {item.state === "ready" && <Button disabled={busy} onClick={() => void run(async () => {
                       update(await projectCall<Update>("reference.analyze", { item_id: item.id }));
                     })}>Analyze</Button>}

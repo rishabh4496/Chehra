@@ -164,6 +164,10 @@ class ProjectUiTests(unittest.TestCase):
                 self.assertIn("Capture a real front view", text)
                 self.assertIn("Capture a real right profile view", text)
                 self.assertIn("Observed views: 0 of 5", text)
+                aria_tree = page.locator("main").aria_snapshot()
+                self.assertIn("heading \"Angle coverage\"", aria_tree)
+                self.assertIn("heading \"Next views to capture\"", aria_tree)
+                self.assertIn("button \"Clear Reference Set\"", aria_tree)
                 self.assertEqual(invalid.read_bytes(), b"this is not a png")
             finally:
                 browser.close()

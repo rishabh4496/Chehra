@@ -120,8 +120,9 @@ class DetectionScoreTests(unittest.TestCase):
 class FakeMediaPipe:
     """Stands in for mediapipe so the analyze flow runs without the real runtime."""
 
-    def __init__(self, faces):
+    def __init__(self, faces, hands=()):
         self.faces = faces
+        self.hands = hands
         mp = types.ModuleType("mediapipe")
         outer = self
 
@@ -142,11 +143,21 @@ class FakeMediaPipe:
             def detect(self, _image):
                 return types.SimpleNamespace(detections=[])
 
+        class HandEngine(Engine):
+            def __init__(self, hands):
+                self.hands = hands
+
+            def detect(self, _image):
+                return types.SimpleNamespace(hand_landmarks=self.hands)
+
         vision = types.SimpleNamespace(
             FaceLandmarkerOptions=lambda **kw: kw,
             FaceLandmarker=types.SimpleNamespace(create_from_options=lambda _o: Engine()),
             FaceDetectorOptions=lambda **kw: kw,
-            FaceDetector=types.SimpleNamespace(create_from_options=lambda _o: Detector()))
+            FaceDetector=types.SimpleNamespace(create_from_options=lambda _o: Detector()),
+            HandLandmarkerOptions=lambda **kw: kw,
+            HandLandmarker=types.SimpleNamespace(
+                create_from_options=lambda _o: HandEngine(outer.hands)))
         mp.tasks = types.SimpleNamespace(BaseOptions=lambda **kw: kw, vision=vision)
         mp.Image = lambda **kw: kw
         mp.ImageFormat = types.SimpleNamespace(SRGB=1)
@@ -213,6 +224,21 @@ class AnalyzeFlowTests(unittest.TestCase):
             with self.assertRaises(project.ProjectError) as caught:
                 self.service.op_reference_analyze(0)
         self.assertEqual(caught.exception.code, "model_unverified")
+
+    def test_hand_occlusion_rejects_face_when_hand_model_present(self):
+        mp_mod = FakeMediaPipe(1, hands=[[pt(0.4, 0.4), pt(0.6, 0.6)]]).module
+        with mock.patch.dict(sys.modules, {"mediapipe": mp_mod}), \
+                mock.patch.object(reference, "_model_bytes", return_value=b"model"), \
+                mock.patch.object(reference, "_detector_bytes", return_value=b"detector"), \
+                mock.patch.object(reference, "_hand_model_bytes", return_value=b"hand"):
+            report = self.service.op_reference_analyze(0)["reference"]
+        self.assertTrue(report["items"][0]["hand_occlusion_checked"])
+        detail = self.service.op_reference_detail(0, 0)
+        self.assertEqual(detail["faces"][0]["reason"], "Face is partially occluded by a hand")
+        self.assertIn("Move hands", detail["faces"][0]["advice"])
+        with self.assertRaises(project.ProjectError) as caught:
+            self.service.op_reference_review(0, face=0, same_subject=True)
+        self.assertEqual(caught.exception.code, "quality_rejected")
 
 
 if __name__ == "__main__":

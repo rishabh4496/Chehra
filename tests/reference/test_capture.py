@@ -89,6 +89,13 @@ class QualityTests(unittest.TestCase):
         self.assertIsNone(got["reason"])
         self.assertTrue(any("extreme" in w for w in got["warnings"]))
 
+    def test_hand_occlusion_requires_at_least_two_landmarks_inside_face_box(self):
+        box = [0.2, 0.2, 0.8, 0.8]
+        self.assertFalse(capture.hand_occluded(box, []))
+        self.assertFalse(capture.hand_occluded(box, [[pt(0.5, 0.5), pt(0.05, 0.05)]]))
+        self.assertFalse(capture.hand_occluded(box, [[pt(float("nan"), 0.5), pt(0.5, 0.5)]]))
+        self.assertTrue(capture.hand_occluded(box, [[pt(0.4, 0.4), pt(0.6, 0.6)]]))
+
     def test_every_rejection_has_an_actionable_reason(self):
         for reason in capture.REASONS:
             self.assertGreater(len(capture.advice(reason)), 20, reason)

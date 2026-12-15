@@ -231,6 +231,12 @@ class DesignSystemE2ETests(unittest.TestCase):
             self.assertIn("No project open", page.locator("main").inner_text())
             self.assertIn("No Project Open", page.locator("header.topbar").inner_text())
 
+            # Screen-reader / ARIA tree structure verification
+            aria_tree = page.locator("body").aria_snapshot()
+            for expected_role in ("banner:", "navigation \"Workspace navigation\":", "main:", "complementary \"Session Inspector\":"):
+                self.assertIn(expected_role, aria_tree, f"Missing ARIA landmark {expected_role} in:\n{aria_tree}")
+            self.assertIn("heading \"Project Dashboard\" [level=1]", aria_tree)
+
             # Screenshot 1: 1280x720 Dark Dashboard
             page.screenshot(path=str(SCREENSHOT_DIR / "dashboard-dark-1280x720.png"))
 
