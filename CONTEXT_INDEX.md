@@ -14,6 +14,7 @@
 | Installer trust, quarantine, audit and tests | [Stage 03 audit](docs/stages/03/audit.md), [Stage 03 evidence](docs/stages/03/evidence.md), [Stage 03 review](docs/stages/03/review.md) |
 | Foundation and IPC | [Stage 04 evidence](docs/stages/04/evidence.md), [dependency audit](docs/stages/04/dependencies.md), [IPC schema](packages/contracts/ipc.schema.json) |
 | Hardware probe and scheduler | [Stage 05 evidence](docs/stages/05/evidence.md), [live probe](docs/stages/05/hardware.json) |
+| UX design system and desktop views | [MASTER.md](design-system/chehra/MASTER.md), [Stage 06 evidence](docs/stages/06/evidence.md), [tokens.css](apps/desktop/src/design-system/tokens.css), [tokens.ts](apps/desktop/src/design-system/tokens.ts) |
 | Charter approval and hardware | [Stage 00 review](docs/stages/00/review.md), [Stage 00 evidence](docs/stages/00/evidence.md) |
 | Full specification | Library ID in PROJECT_STATE.json, sections 1–12 |
 

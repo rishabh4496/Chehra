@@ -1,5 +1,8 @@
-# Stage 05 - Hardware detection and scheduler
+# Stage 06 - Professional UX design system
 
-Status **COMPLETE**. The [independent review](docs/stages/05/review.md) approved Stage 05. Stage 06 is eligible for a separate session.
+Status **AWAITING_REVIEW**. Implementation `df226df` is committed on `stage/06-design-system` in `G:\workspace\Chehra-stage06` and stopped for independent review (`Sonnet High` preferred, Codex fallback authorized if unavailable).
 
-See [evidence](docs/stages/05/evidence.md) and the [live probe](docs/stages/05/hardware.json).
+- Dual accessible dark/light design tokens, Studio/Compact density, reduced-motion support, Command Palette (`Ctrl+K`), keyboard shortcuts (`?`, `Alt+1..0/S/C/T/B/I`), onboarding, and empty/loading/error state patterns.
+- All 12 desktop views implemented (`Project Dashboard`, `Identity Library`, `Faceset Studio`, `3D Viewport`, `Timeline`, `Masks & Protection`, `Model Manager`, `Jobs & Queue`, `Diagnostics`, `Export`, `Settings`, and `Component Catalog`) with zero placeholder controls and zero outbound network calls.
+
+See [evidence.md](docs/stages/06/evidence.md) and [MASTER.md](design-system/chehra/MASTER.md).

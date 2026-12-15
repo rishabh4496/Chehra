@@ -1,8 +1,9 @@
-# Stage 05 handoff
+# Stage 06 handoff
 
-Status **COMPLETE**. Independent review approved.
+Status **AWAITING_REVIEW**. Independent review required before advancing to Stage 07.
 
-- Owner Sol 6.2 High. Worktree `G:\workspace\Chehra-stage05`. Branch `stage/05-hardware-scheduler`.
-- Implementation `2d59139118a36938ea9e2d880fd70e06b354f91c`, handoff `6b3356ccf2e4d5b4d510464b08155caaa6183946`.
-- Read [review](docs/stages/05/review.md), [evidence](docs/stages/05/evidence.md) and [hardware probe](docs/stages/05/hardware.json).
-- Stage 06 is eligible. Stage 03 installer follow-ups remain tracked in its review.
+- Owner Gemini Hydrogen High. Worktree `G:\workspace\Chehra-stage06`. Branch `stage/06-design-system`.
+- Implementation commit `df226dfb8c1c6e41d52048bd0bfd7a3d16e0a47b`, based on approved Stage 05 `b41a557ea29bf4ecdd2cf10960f35542e9c0bbb8`.
+- Read [STAGE_CURRENT.md](STAGE_CURRENT.md), [evidence.md](docs/stages/06/evidence.md), and [MASTER.md](design-system/chehra/MASTER.md).
+- Verify `npm.cmd run build --prefix apps/desktop`, `C:\Users\rishr\AppData\Local\Programs\Python\Python310\python.exe -B -m unittest -v tests/e2e/test_design_system.py`, Rust checks, and Python suites, plus visually inspect screenshots in `docs/stages/06/screenshots/`.
+- Preferred reviewer: `Sonnet High` (Codex fallback authorized only if unavailable). Stage 07 remains gated until approval is recorded.
