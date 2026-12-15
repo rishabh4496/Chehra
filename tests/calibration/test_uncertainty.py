@@ -47,10 +47,23 @@ class UncertaintyCalibrationTests(unittest.TestCase):
     def test_shape_posterior_matches_the_spread_of_real_errors(self):
         z = np.concatenate([(fit.shape - truth) / np.sqrt(np.diag(fit.shape_covariance))
                             for truth, fit, _ in self.trials])
-        self.assertTrue(0.8 < z.std() < 1.3, z.std())  # 1.0 when the posterior is calibrated
-        self.assertGreater(np.mean(np.abs(z) < 2.0), 0.85)
+        self.assertTrue(0.9 < z.std() < 1.2, z.std())  # 1.0 when the posterior is calibrated; measured 1.06
+        self.assertTrue(0.9 < np.mean(np.abs(z) < 2.0) < 0.99)
         sigma = np.mean([fit.residual_sigma_px for _, fit, _ in self.trials])
-        self.assertAlmostEqual(sigma, self.noise, delta=0.15 * self.noise)
+        self.assertAlmostEqual(sigma, self.noise, delta=0.05 * self.noise)  # measured 1.007; dof matters here
+
+    def test_noise_estimate_survives_strong_regularization(self):
+        # A strong prior leaves large regularizer residuals; they must not count as landmark noise.
+        rng = np.random.default_rng(5)
+        shape = rng.normal(0.0, 1.0, 4)
+        exts = [_look_at_extrinsics(y, 0.0, 0.55) for y in TRAIN_YAWS]
+        sigmas = []
+        for i in range(12):
+            trial_rng = np.random.default_rng(200 + i)
+            obs = [observe(self.asset, shape, e, trial_rng, self.noise) for e in exts]
+            fit = cal.fit_multiview(self.asset, obs, INTR, exts, optimize_intrinsics=False, shape_reg=50.0, expr_reg=50.0)
+            sigmas.append(fit.residual_sigma_px)
+        self.assertAlmostEqual(np.mean(sigmas), self.noise, delta=0.06 * self.noise)  # measured 1.019
 
     def test_vertex_std_matches_vertex_error(self):
         ratios = []
@@ -66,8 +79,27 @@ class UncertaintyCalibrationTests(unittest.TestCase):
                  for _, fit, held in self.trials]
         ratio = np.mean([s["error_to_predicted_ratio"] for s in stats])
         coverage = np.mean([s["coverage_95"] for s in stats])
-        self.assertTrue(0.6 < ratio < 1.4, ratio)
-        self.assertGreater(coverage, 0.88)
+        self.assertTrue(0.7 < ratio < 1.1, ratio)  # measured 0.84: slightly conservative
+        self.assertTrue(0.9 < coverage < 0.99, coverage)  # measured 0.957
+
+    def test_held_out_prediction_uses_the_training_noise_scale(self):
+        _, fit, held = self.trials[0]
+        folds = evaluation.held_out_error(self.asset, INTR, held, fit.shape)["folds"]
+        fold, ho_fit, _ = folds[0]
+        base = evaluation.predicted_error_var_px2(self.asset, INTR, fit, fit.shape, fold, ho_fit)
+        # A held-out refit that reports twice the noise has four times the covariance; after rescaling to the
+        # training noise the prediction must not change.
+        louder = dataclasses.replace(ho_fit, residual_sigma_px=2 * ho_fit.residual_sigma_px,
+                                     parameter_covariance=4 * ho_fit.parameter_covariance)
+        np.testing.assert_allclose(
+            evaluation.predicted_error_var_px2(self.asset, INTR, fit, fit.shape, fold, louder), base, rtol=1e-12)
+
+    def test_calibration_refuses_a_refit_without_uncertainty(self):
+        _, fit, held = self.trials[0]
+        fold, ho_fit, err = evaluation.held_out_error(self.asset, INTR, held, fit.shape)["folds"][0]
+        bare = dataclasses.replace(ho_fit, parameter_covariance=None, residual_sigma_px=None)
+        with self.assertRaisesRegex(ValueError, "too few landmarks"):
+            evaluation.calibration(self.asset, INTR, fit.shape, fit, [(fold, bare, err)])
 
     def test_more_noise_means_more_uncertainty(self):
         _, quiet, _ = trial(self.asset, 7, 0.5)
@@ -131,13 +163,17 @@ class RegionAndContractTests(unittest.TestCase):
             cal.region_uncertainty(self.asset, std[:-1], counts)
 
     def test_dense105_landmarks_get_ibug_region_names(self):
+        self.assertEqual(cal.IBUG_REGIONS, (("jaw", 0, 17), ("brows", 17, 27), ("nose", 27, 36), ("eyes", 36, 48),
+                                            ("mouth", 48, 68), ("extra", 68, 105)))  # iBUG 68 order, then extras
         ids = np.resize(self.asset.landmark_indices, 105)
         asset = dataclasses.replace(self.asset, landmark_indices=ids)
-        counts = np.zeros(105, dtype=np.int32)
-        counts[48:68] = 1  # only mouth landmarks fitted
-        regions = cal.region_uncertainty(asset, np.full(len(asset.v_template), 0.001), counts)
-        self.assertLessEqual(set(regions), {"mouth", "unconstrained"})
-        self.assertIn("mouth", regions)
+        for name, start, stop in cal.IBUG_REGIONS:
+            counts = np.zeros(105, dtype=np.int32)
+            counts[start:stop] = 1  # only this region's landmarks fitted
+            regions = cal.region_uncertainty(asset, np.full(len(asset.v_template), 0.001), counts)
+            with self.subTest(region=name):
+                self.assertIn(name, regions)
+                self.assertLessEqual(set(regions), {name, "unconstrained"})
 
     def test_frozen_shape_returns_pose_uncertainty_but_no_shape_uncertainty(self):
         ext = _look_at_extrinsics(0.0, 0.0, 0.55)
@@ -147,6 +183,20 @@ class RegionAndContractTests(unittest.TestCase):
         self.assertIsNone(fit.vertex_std_m)
         self.assertEqual(fit.parameter_covariance.shape, (6 + 3, 6 + 3))
         self.assertTrue(np.all(np.linalg.eigvalsh(fit.parameter_covariance) > 0))
+
+    def test_underdetermined_frozen_refit_returns_no_uncertainty(self):
+        # 15 expression components plus pose exceed 25 landmarks x 2 axes minus hidden ones at 50 degrees: no dof.
+        rng = np.random.default_rng(2)
+        wide = dataclasses.replace(self.asset, exprdirs=rng.normal(0.0, 0.003, (len(self.asset.v_template), 3, 40)))
+        ext = _look_at_extrinsics(50.0, 0.0, 0.55)
+        uv, _, _ = cal.project_points(wide.v_template[wide.landmark_indices], INTR, ext)
+        fit = cal.fit_multiview(wide, [cal.ViewObservation(uv, np.ones(len(uv)))], INTR, [ext],
+                                freeze_shape=True, optimize_intrinsics=False)
+        self.assertIsNone(fit.parameter_covariance)
+        self.assertIsNone(fit.residual_sigma_px)
+        with self.assertRaisesRegex(cal.CalibrationError, "Too few"):
+            cal.fit_multiview(wide, [cal.ViewObservation(uv, np.ones(len(uv)))] * 2, INTR, [ext, ext],
+                              optimize_intrinsics=False)  # a shared shape without uncertainty is refused
 
 
 if __name__ == "__main__":
