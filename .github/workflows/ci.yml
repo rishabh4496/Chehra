@@ -43,6 +43,8 @@ jobs:
         run: python -B -m unittest discover -s tests/ipc -v
       - name: Project lifecycle tests
         run: python -B -m unittest discover -s tests/project -v
+      - name: Reference lifecycle tests
+        run: python -B -m unittest discover -s tests/reference -v
       - name: Scheduler tests
         run: python -B -m unittest discover -s tests/scheduler -v
       - name: Registry tests

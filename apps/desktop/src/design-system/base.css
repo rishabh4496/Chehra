@@ -925,3 +925,7 @@ body {
     flex-direction: row;
   }
 }
+
+.reference-preview { position: relative; display: inline-block; width: fit-content; }
+.reference-preview img { display: block; max-width: 100%; border-radius: 6px; }
+.reference-preview svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

@@ -138,6 +138,30 @@ class ProjectUiTests(unittest.TestCase):
     def main_text(self, page):
         return page.locator("main").inner_text()
 
+    def test_reference_ingestion_and_visible_rejection(self):
+        with sync_playwright() as p:
+            bridge, browser, page = self.launch(p)
+            try:
+                page.fill("#new-project-parent", str(self.parent))
+                page.fill("#new-project-name", "capture")
+                page.get_by_role("button", name="Create Local Project").click()
+                page.get_by_text("Project: capture").wait_for()
+                page.get_by_role("button", name="Faceset Studio", exact=True).click()
+                page.get_by_role("heading", name="Reference capture").wait_for()
+                page.get_by_label("Authorized subject label").fill("Reference test")
+                invalid = self.media / "bad.png"
+                page.get_by_label("Local image, folder or video path").fill(str(invalid))
+                submit = page.get_by_role("button", name="Import References")
+                self.assertFalse(submit.is_enabled())
+                page.get_by_role("checkbox", name="I have permission", exact=False).check()
+                submit.click()
+                page.get_by_text("File content does not match its extension.", exact=False).wait_for()
+                page.get_by_role("heading", name="Angle coverage").wait_for()
+                self.assertEqual(invalid.read_bytes(), b"this is not a png")
+            finally:
+                browser.close()
+                bridge.stop()
+
     def test_import_exposes_new_media_page(self):
         bridge = Bridge(self.home)
         try:

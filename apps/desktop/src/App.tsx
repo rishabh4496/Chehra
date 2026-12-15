@@ -19,6 +19,7 @@ import {
 import { Badge, Button, Card, EmptyState, ModalDialog } from "./components/Primitives";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { OnboardingModal, ShortcutsModal } from "./components/OnboardingModal";
+import { ReferencesView } from "./views/ReferencesView";
 import { useProjectController } from "./project/useProjectController";
 import type { Preferences } from "./project/api";
 import { PREVIEW_PROJECT, REGISTRY_COUNTS, type ProjectSummary } from "./data/studioData";
@@ -308,7 +309,9 @@ export function App() {
       case "identities":
         return sampleOnly("identities", <IdentityLibraryView {...sharedProps} />);
       case "faceset":
-        return sampleOnly("faceset bins", <FacesetStudioView {...sharedProps} />);
+        return projects.project
+          ? <ReferencesView key={projects.project.project_id} onProject={projects.updateProjectStatus} />
+          : sampleOnly("faceset bins", <FacesetStudioView {...sharedProps} />);
       case "viewport":
         return <Viewport3DView {...sharedProps} />;
       case "timeline":

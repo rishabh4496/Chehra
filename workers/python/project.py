@@ -27,7 +27,7 @@ import uuid
 import zlib
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 PROJECT_SUFFIX = ".chehra"
 MAX_MEDIA_BYTES = 4 * 2**30
 MAX_THUMB_SOURCE_PIXELS = 4_000_000  # shortcut: pure-Python PNG decode, raise with a vetted image library (Stage 08)
@@ -49,6 +49,7 @@ MIGRATIONS = {
            size INTEGER NOT NULL CHECK(size >= 0), imported_at TEXT NOT NULL) STRICT"""],
     2: ["""ALTER TABLE media ADD COLUMN thumb_status TEXT NOT NULL DEFAULT 'none'
            CHECK(thumb_status IN ('none', 'ready', 'unsupported', 'failed'))"""],
+    3: ["CREATE TABLE reference_set(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL) STRICT"],
 }
 
 
@@ -509,7 +510,7 @@ class Project:
             bump(self.con)
         return self.status()
 
-    def import_media(self, source) -> dict:
+    def import_media(self, source, *, generate_thumbnail=True) -> dict:
         src = absolute_path(source)
         try:
             info = src.lstat()
@@ -557,7 +558,10 @@ class Project:
         existing = self.con.execute("SELECT id FROM media WHERE sha256=?", (sha,)).fetchone()
         if existing:
             return {"duplicate": True, "sha256": sha, **self.status()}
-        thumb_status, png = ("unsupported", None) if kind == "video" else make_thumbnail(target)
+        if not generate_thumbnail:
+            thumb_status, png = "none", None
+        else:
+            thumb_status, png = ("unsupported", None) if kind == "video" else make_thumbnail(target)
         if png is not None:
             tmp = self.root / "thumbs" / f".tmp-{uuid.uuid4().hex}"
             tmp.write_bytes(png)
@@ -645,6 +649,7 @@ class Project:
                 with txn(fresh):
                     fresh.execute("UPDATE meta SET value=? WHERE key='project_id'", (uuid.uuid4().hex,))
                     fresh.execute("UPDATE meta SET value=? WHERE key='name'", (clean,))
+                    fresh.execute("DELETE FROM reference_set")  # Consent is scoped to the original project.
             finally:
                 fresh.close()
             with (dest / "project.db.tmp").open("r+b") as handle:
@@ -860,6 +865,30 @@ class Service:
 
     def op_project_verify(self) -> dict:
         return self._need().verify()
+
+    def op_reference_status(self) -> dict:
+        import reference
+        return reference.summary(self._need())
+
+    def op_reference_ingest(self, source, subject, scope, confirmed) -> dict:
+        import reference
+        return reference.ingest(self._need(), source, subject, scope, confirmed)
+
+    def op_reference_clear(self, confirmed) -> dict:
+        import reference
+        return reference.clear(self._need(), confirmed)
+
+    def op_reference_analyze(self, item_id) -> dict:
+        import reference
+        return reference.analyze(self._need(), item_id)
+
+    def op_reference_detail(self, item_id, frame=0) -> dict:
+        import reference
+        return reference.detail(self._need(), item_id, frame)
+
+    def op_reference_review(self, item_id, frame=0, face=None, same_subject=False) -> dict:
+        import reference
+        return reference.review(self._need(), item_id, frame, face, same_subject)
 
     def op_recent_remove(self, path) -> dict:
         prefs, _ = load_prefs(self.home)

@@ -4,7 +4,7 @@ import type { ProjectController } from "../project/useProjectController";
 
 const DESKTOP_ONLY = "Project storage runs in the desktop app; this browser preview cannot read or write files.";
 
-function Field({
+export function Field({
   id,
   label,
   value,

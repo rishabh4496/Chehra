@@ -22,3 +22,5 @@ Load the smallest relevant set. Search for a section or symbol before reading lo
 
 Use the `evidence` field in project state to find the current stage's evidence. For a resume check, give a fresh agent the compact files and ask it to identify the current stage, reviewer gate, owner, worktree, validation command, blockers and next permitted action.
 | Project lifecycle, recovery, safe paths | [Stage 07 evidence](docs/stages/07/evidence.md), workers/python/project.py, tests/project/test_project.py |
+
+Stage 08 consent, ingestion, detector setup and gate status are documented in [Stage 08 evidence](docs/stages/08/evidence.md).

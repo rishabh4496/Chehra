@@ -1,3 +1,3 @@
-# Stage 07 - Desktop shell and project lifecycle
+# Stage 08 - Identity ingestion and reference analysis
 
-**COMPLETE.** The [independent re-review](docs/stages/07/re-review.md) approved the corrected candidate. Stage 08 is eligible. See the [fix evidence](docs/stages/07/fix.md) for checks and limitations.
+**BLOCKED.** The local workflow is implemented. Acceptance requires real authorized references and a verified detector run. See [Stage 08 evidence](docs/stages/08/evidence.md). Stage 09 remains gated.

@@ -19,6 +19,7 @@ export interface ProjectController {
   error: string | null;
   notice: string | null;
   project: ProjectStatus | null;
+  updateProjectStatus: (status: ProjectStatus) => void;
   media: MediaItem[];
   hasMoreMedia: boolean;
   loadMoreMedia: () => Promise<void>;
@@ -172,6 +173,15 @@ export function useProjectController(options: Options): ProjectController {
     error,
     notice,
     project,
+    updateProjectStatus: (status) => {
+      setProject(status);
+      if (status.media_count !== project?.media_count) {
+        void projectCall<MediaPage>("project.media").then((page) => {
+          setMedia(page.media);
+          setMediaCursor(page.next_cursor);
+        }, (failure: unknown) => setError(String(failure)));
+      }
+    },
     media,
     hasMoreMedia: mediaCursor !== null,
     loadMoreMedia: () =>
