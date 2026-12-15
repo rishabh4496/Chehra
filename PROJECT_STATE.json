@@ -3,7 +3,7 @@
   "stage": "08",
   "status": "BLOCKED",
   "review": "PENDING",
-  "commit": null,
+  "commit": "975222c3cbbb41b7cde9b5c4baf26d8e6ecb4227",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
