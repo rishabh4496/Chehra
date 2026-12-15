@@ -40,6 +40,7 @@ exports/
 .cache/
 
 # Original desktop application icon and Stage 06 UI design screenshots (no faces)
+!icon.png
 !apps/desktop/src-tauri/icons/icon.png
 !docs/stages/06/screenshots/
 !docs/stages/06/screenshots/*.png

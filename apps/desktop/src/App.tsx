@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { checkProtocolVersion, desktopAvailable, type ProjectStatus } from "./project/api";
 import {
   WORKSPACE_VIEWS,
   type DensityMode,
@@ -116,14 +116,13 @@ export function App() {
     setProtocolBusy(true);
     setProtocolStatus("Checking local supervisor protocol…");
     try {
-      const tauriWindow = window as unknown as { __TAURI_INTERNALS__?: unknown };
-      if (!tauriWindow.__TAURI_INTERNALS__) {
+      if (!desktopAvailable()) {
         setProtocolStatus(
-          "Browser design preview active (Tauri IPC runs inside desktop shell)."
+          "Browser design preview active (Tauri IPC or Pinokio local bridge required)."
         );
         return;
       }
-      const version = await invoke<number>("check_protocol");
+      const version = await checkProtocolVersion();
       setProtocolStatus(`Local protocol version ${version} verified.`);
     } catch {
       setProtocolStatus("Local protocol check failed.");

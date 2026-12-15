@@ -32,7 +32,7 @@
     "branch": "stage/13-skin-appearance"
   },
   "validation": {
-    "python_and_e2e_passed": 234,
+    "python_and_e2e_passed": 235,
     "python_and_e2e_skipped": 6,
     "python_and_e2e_failed": 0,
     "rust_contracts_passed": 4,

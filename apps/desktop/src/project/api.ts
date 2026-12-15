@@ -63,15 +63,50 @@ export class ProjectCallError extends Error {
 
 type Reply<T> = { ok: true; result: T } | { ok: false; code: string; message: string };
 
-/** True only inside the Tauri shell; the browser preview has no project storage. */
-export function desktopAvailable(): boolean {
+function hasTauri(): boolean {
   return Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+}
+
+function httpBridgeToken(): string | undefined {
+  return (window as unknown as { __CHEHRA_BRIDGE_TOKEN__?: string }).__CHEHRA_BRIDGE_TOKEN__;
+}
+
+/** True inside the Tauri shell OR the local Pinokio loopback HTTP bridge; plain browser preview has no storage. */
+export function desktopAvailable(): boolean {
+  return hasTauri() || Boolean(httpBridgeToken());
+}
+
+export async function checkProtocolVersion(): Promise<number> {
+  if (hasTauri()) {
+    return await invoke<number>("check_protocol");
+  }
+  const token = httpBridgeToken();
+  if (!token) throw new ProjectCallError("worker_unavailable", "No local runtime.");
+  const resp = await fetch("/api/rpc", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Chehra-Bridge-Token": token },
+    body: JSON.stringify({ cmd: "check_protocol" }),
+  });
+  const data = (await resp.json()) as { version: number };
+  return data.version;
 }
 
 export async function projectCall<T>(op: string, args: Record<string, unknown> = {}): Promise<T> {
   let reply: Reply<T>;
   try {
-    reply = await invoke<Reply<T>>("project_request", { op, args });
+    if (hasTauri()) {
+      reply = await invoke<Reply<T>>("project_request", { op, args });
+    } else {
+      const token = httpBridgeToken();
+      if (!token) throw new Error("Desktop runtime unavailable");
+      const resp = await fetch("/api/rpc", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Chehra-Bridge-Token": token },
+        body: JSON.stringify({ cmd: "project_request", op, args }),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      reply = (await resp.json()) as Reply<T>;
+    }
   } catch (error) {
     throw new ProjectCallError("worker_unavailable", String(error));
   }
