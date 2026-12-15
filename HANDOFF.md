@@ -1,7 +1,7 @@
 # Stage 08 handoff
 
-**BLOCKED on independent review.** Read [authorized validation](docs/stages/08/authorized-validation.md) and [review attempts](docs/stages/08/re-review.md). The previous [review](docs/stages/08/review.md) requested changes.
+**COMPLETE, approved with limitations.** Read [re-review.md](docs/stages/08/re-review.md), [authorized validation](docs/stages/08/authorized-validation.md) and [runtime.md](docs/stages/08/runtime.md).
 
-- Owner Codex GPT-6.2 Sol. Branch `stage/08-fix-local`. Worktree `G:\workspace\Chehra-stage08-fix`. Implementation `d4a77b006cc2c8e3f6273c6d20ff8fdee7761087`.
-- Preferred Sonnet High could not reach its API. The Codex fallback could not initialize its state database and app server. Use a separate authenticated reviewer session with access to the clean checkout `G:\workspace\Chehra-stage08-independent-review` or a new detached checkout of the latest handoff.
-- Private media and keys remain outside Git and outside reviewer access. Review aggregate results, signed bundle extraction, score association and UI evidence. Absolute angle calibration and landmark confidence remain limitations. Record the actual verdict before changing `advance_allowed`. Stage 09 remains gated.
+- Owner Codex GPT-6.2 Sol. Reviewer Claude Sonnet 5.5 (effort unverified). Implementation `d4a77b006cc2c8e3f6273c6d20ff8fdee7761087`. Branch `stage/08-identity-ingestion`.
+- Stage 09 prerequisites met. Do not treat reference yaw as calibrated pose; keep private media, consent records and signing keys outside Git.
+- Open items for later stages: right-side and mixed-subject real captures, threshold calibration, production model signing key, runtime packaging (Stage 36).

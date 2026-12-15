@@ -1,24 +1,22 @@
 {
   "schema_version": 1,
   "stage": "08",
-  "status": "BLOCKED",
-  "review": "PENDING",
+  "status": "COMPLETE",
+  "review": "APPROVED",
   "commit": "d4a77b006cc2c8e3f6273c6d20ff8fdee7761087",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [
-    "Independent re-review unavailable. Sonnet API DNS failed and the Codex CLI was denied state database access."
-  ],
+  "blockers": [],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
   "next_stage": "09",
-  "advance_allowed": false,
+  "advance_allowed": true,
   "review_record": "docs/stages/08/re-review.md",
   "previous_stage": {
     "stage": "07",
@@ -37,14 +35,22 @@
   "evidence": "docs/stages/08/authorized-validation.md",
   "reviewer": {
     "preferred": "Sonnet High",
-    "actual": null,
-    "verdict": "PENDING",
+    "actual": "Claude Sonnet 5.5 (effort unverified)",
+    "verdict": "APPROVED_WITH_LIMITATIONS",
     "previous_review": "Claude Sonnet 5.5, CHANGES_REQUIRED",
-    "attempts": [
-      {"reviewer": "Sonnet High", "exit_code": 1, "result": "API ENOTFOUND"},
-      {"reviewer": "Codex fallback", "exit_code": 1, "result": "State database and app server access denied"}
-    ],
-    "record": "docs/stages/08/re-review.md"
+    "record": "docs/stages/08/re-review.md",
+    "earlier_attempts": [
+      {
+        "reviewer": "Sonnet High",
+        "exit_code": 1,
+        "result": "API ENOTFOUND"
+      },
+      {
+        "reviewer": "Codex fallback",
+        "exit_code": 1,
+        "result": "State database and app server access denied"
+      }
+    ]
   },
   "validation": {
     "synthetic_reference_tests_passed": 5,
@@ -58,7 +64,21 @@
     "project_tests_skipped": 2,
     "registry_tests_passed": 31,
     "signed_model_synthetic_cpu_smoke": true,
-    "signed_model_browser_smoke": true
+    "signed_model_browser_smoke": true,
+    "reviewer_reproduced": {
+      "reference": 21,
+      "project": 36,
+      "ipc": 12,
+      "registry": 31,
+      "scheduler": 9,
+      "charter": 9,
+      "e2e_run": 7,
+      "e2e_skipped": 2,
+      "osv_packages": 459,
+      "osv_findings": 0,
+      "pinned_runtime_install": true,
+      "real_detector_noise_smoke": true
+    }
   },
   "published_baseline": "3334cfb6a9a2cc8656d0557800deb2159bfe7831"
 }
