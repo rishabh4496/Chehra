@@ -23,7 +23,7 @@ Statuses:
 | --- | --- | --- |
 | MediaPipe Face Landmarker `float16/1` | Approved | Three bundled model cards (BlazeFace SR, Face Mesh V2, Blendshape V2) each say "Licensed under Apache License, Version 2.0". Google-captured data. SHA-256 computed locally. The MD5 matched GCS `x-goog-hash`. |
 | MediaPipe Hand Landmarker `float16/1` | Approved | The Hand Tracking (Lite/Full) card states Apache 2.0. The card notes training on limited datasets, "meant for experimental usage". The MD5 matched GCS. |
-| SAM 2.1 Hiera Small | Approved | The sam2 README says checkpoints are under Apache 2.0. SA-V is CC BY 4.0. Full training mix not stated. Pickle format: load with `weights_only=True` only. |
+| SAM 2.1 Hiera Small | Quarantined | The checkpoint is Apache 2.0. The [SAM 2 paper](https://proceedings.iclr.cc/paper_files/paper/2025/file/45c1f6a8cbf2da59ebf2c802b4f742cd-Paper-Conference.pdf) reports SA-1B training and the [SA-1B data card](https://ai.meta.com/datasets/segment-anything/) limits use to research. Commercial clearance requires review. |
 | FLAME 2023 Open | Quarantined | CC BY 4.0 plus provider restrictions on pornographic, fake, misleading or defamatory content. Download needs the owner's account, so the hash is unverified. Legal review of the add-on restrictions is needed for labelled outputs. Pickle needs sandboxed conversion. |
 | Depth Anything V2 Small | Quarantined | Weights are Apache-2.0 (the HF LFS SHA-256 is recorded). The teacher was trained on Hypersim, Virtual KITTI 2, IRS, TartanAir and BlendedMVS, whose terms were not verified here. The NC Base/Large/Giant variants are excluded. |
 | BiRefNet (DIS) | Quarantined | Weights are MIT. Trained on DIS5K, whose terms PDF could not be read. The HF repo also requires remote Python code. |

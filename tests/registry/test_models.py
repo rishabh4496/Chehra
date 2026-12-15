@@ -188,7 +188,8 @@ class CommittedRegistryTests(unittest.TestCase):
             if "NC" in spdx or spdx in ("", "NOASSERTION", "LicenseRef-unknown") or spdx.startswith("LicenseRef"):
                 self.assertNotEqual(e["status"], "approved", e["id"])
         approved = {e["id"] for e in models.approved(self.registry)}
-        self.assertTrue(approved.isdisjoint({"cotracker3", "vggt-1b", "adaface", "flame-2023-open"}))
+        self.assertTrue(approved.isdisjoint({"cotracker3", "vggt-1b", "adaface", "flame-2023-open",
+                                            "sam2.1-hiera-small"}))
 
     def test_generated_sbom_and_notices_are_current(self):
         sbom = json.loads((ROOT / "registry" / "sbom.cdx.json").read_text(encoding="utf-8"))

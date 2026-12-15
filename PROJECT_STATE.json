@@ -1,15 +1,17 @@
 {
   "schema_version": 1,
   "stage": "02",
-  "status": "AWAITING_REVIEW",
-  "review": "PENDING",
+  "status": "BLOCKED",
+  "review": "APPROVED",
   "commit": null,
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [],
+  "blockers": [
+    "Corrected Stage 02 contents and review require a Git commit."
+  ],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
@@ -43,13 +45,13 @@
   },
   "registry": {
     "path": "registry/models.json",
-    "approved": 3,
-    "quarantined": 3,
+    "approved": 2,
+    "quarantined": 4,
     "rejected": 9
   },
   "reviewer": {
     "preferred": "Luna 6 XHigh",
-    "actual": null,
-    "verdict": null
+    "actual": "Independent Codex agent, inherited model and effort",
+    "verdict": "APPROVE"
   }
 }

@@ -58,8 +58,8 @@
       "id": "sam2.1-hiera-small",
       "name": "SAM 2.1 Hiera Small checkpoint",
       "kind": "model",
-      "status": "approved",
-      "reason": "Upstream README states SAM 2 model checkpoints are licensed under Apache 2.0; SA-V data is CC BY 4.0 from the same licensor.",
+      "status": "quarantined",
+      "reason": "Apache-2.0 checkpoint terms coexist with research-only SA-1B training data. Commercial redistribution clearance is unresolved.",
       "supplier": "Meta Platforms",
       "source_url": "https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_small.pt",
       "revision": "092824 release; code facebookresearch/sam2@2b90b9f5ceec907a1c18123530e92e794ad901a4",
@@ -71,10 +71,12 @@
         "evidence": [
           "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/README.md#license",
           "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/LICENSE",
-          "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/sav_dataset/README.md"
+          "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/sav_dataset/README.md",
+          "https://proceedings.iclr.cc/paper_files/paper/2025/file/45c1f6a8cbf2da59ebf2c802b4f742cd-Paper-Conference.pdf",
+          "https://ai.meta.com/datasets/segment-anything/"
         ]
       },
-      "data_terms": "README names SA-V (CC BY 4.0). Full SAM 2.1 training mix not stated upstream.",
+      "data_terms": "The SAM 2 paper reports SA-1B, SA-V and internal training data. Meta lists SA-1B for research purposes only. Qualified review is required.",
       "format": "PyTorch pickle checkpoint (.pt); load with weights_only, config sam2.1_hiera_s.yaml from the pinned sam2 package",
       "backend": "PyTorch via sam2 package (CUDA or CPU)",
       "fallback": "Manual masks and guided alpha refinement; SAM 2.1 Tiny once audited.",
@@ -94,7 +96,9 @@
       "size": null,
       "license": {
         "spdx": "CC-BY-4.0",
-        "evidence": ["https://flame.is.tuebingen.mpg.de/modellicense.html"]
+        "evidence": [
+          "https://flame.is.tuebingen.mpg.de/modellicense.html"
+        ]
       },
       "data_terms": "Academic FLAME 2017-2023 variants are noncommercial and excluded. Citation of the FLAME paper required.",
       "format": "Python pickle (unsafe to unpickle; convert in a sandbox)",
@@ -218,7 +222,9 @@
       "size": null,
       "license": {
         "spdx": "CC-BY-NC-4.0",
-        "evidence": ["https://github.com/facebookresearch/co-tracker/blob/82e02e8029753ad4ef13cf06be7f4fc5facdda4d/LICENSE.md"]
+        "evidence": [
+          "https://github.com/facebookresearch/co-tracker/blob/82e02e8029753ad4ef13cf06be7f4fc5facdda4d/LICENSE.md"
+        ]
       },
       "data_terms": "Kubric synthetic plus pseudo-labelled real video.",
       "format": "PyTorch checkpoint",
@@ -240,7 +246,9 @@
       "size": null,
       "license": {
         "spdx": "CC-BY-NC-4.0",
-        "evidence": ["https://github.com/facebookresearch/vggt/blob/a288dd0f14786c93483e45524328726ab7b1b4ce/README.md"]
+        "evidence": [
+          "https://github.com/facebookresearch/vggt/blob/a288dd0f14786c93483e45524328726ab7b1b4ce/README.md"
+        ]
       },
       "data_terms": "Training data not stated upstream.",
       "format": "PyTorch checkpoint",
@@ -287,7 +295,9 @@
       "size": null,
       "license": {
         "spdx": "LicenseRef-AdaFace-NonCommercial",
-        "evidence": ["https://github.com/mk-minchul/AdaFace/blob/master/LICENSE"]
+        "evidence": [
+          "https://github.com/mk-minchul/AdaFace/blob/master/LICENSE"
+        ]
       },
       "data_terms": "CASIA-WebFace, VGGFace2, MS1MV2/3, WebFace4M/12M.",
       "format": "PyTorch checkpoint",
@@ -334,7 +344,9 @@
       "size": null,
       "license": {
         "spdx": null,
-        "evidence": ["https://github.com/IDEA-Research/GroundingDINO#checkpoints"]
+        "evidence": [
+          "https://github.com/IDEA-Research/GroundingDINO#checkpoints"
+        ]
       },
       "data_terms": "O365, GoldG, Cap4M.",
       "format": "PyTorch checkpoint",

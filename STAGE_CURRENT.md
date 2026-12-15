@@ -1,6 +1,6 @@
 # Stage 02 - License and model registry
 
-Status **AWAITING_REVIEW**. Preferred independent reviewer: Luna 6 XHigh. The Codex fallback is authorized if Luna is unavailable. Stage 03 needs Stage 02 approval.
+Status **BLOCKED** at commit. The corrected contents are **APPROVED** in [review.md](docs/stages/02/review.md). Record the correction and approval in Git before Stage 03.
 
 ## Scope
 

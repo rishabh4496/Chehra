@@ -1,5 +1,25 @@
 # Stage 02 evidence
 
+## Independent review correction
+
+The independent reviewer identified SA-1B research-only training terms in the SAM 2 paper and Meta data card. SAM 2.1 is now quarantined. The registry, licensing decision, audit, notices, SBOM and regression test were updated. The approved set contains only the two MediaPipe tasks.
+
+The following checks ran after the correction.
+
+- Charter tests passed 9/9, exit 0.
+- Registry tests passed 13/13, exit 0.
+- Registry check reported 2 approved of 15 audited, exit 0.
+- Installing `sam2.1-hiera-small` returned exit 1 with the quarantine reason.
+- `git diff --check` exited 0 with a Windows line-ending warning.
+
+The independent Codex re-review approved the corrected contents. See [review.md](review.md).
+
+Staging the corrected files returned exit 128 because Git could not create `.git/index.lock`. The approval and corrections remain in the working tree.
+
+## Original implementation evidence
+
+The following results describe commit `523a167` before SAM quarantine. Its three-component notices, SBOM and SAM import results are historical. The corrected registry has two approved components.
+
 Recorded 2026-12-15 by the Claude Opus 5.5 Stage 02 session in `G:\pinokio\api\Chehra` on `main`. `git worktree list --porcelain` showed one worktree at `0235730`. Session token totals were not exposed, so `token_usage` is `null`.
 
 ## Gate

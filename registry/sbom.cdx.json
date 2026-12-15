@@ -125,64 +125,6 @@
           "value": "MediaPipe Tasks (CPU or GPU delegate)"
         }
       ]
-    },
-    {
-      "type": "machine-learning-model",
-      "bom-ref": "sam2.1-hiera-small",
-      "name": "SAM 2.1 Hiera Small checkpoint",
-      "version": "092824 release; code facebookresearch/sam2@2b90b9f5ceec907a1c18123530e92e794ad901a4",
-      "supplier": {
-        "name": "Meta Platforms"
-      },
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "6d1aa6f30de5c92224f8172114de081d104bbd23dd9dc5c58996f0cad5dc4d38"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_small.pt"
-        },
-        {
-          "type": "license",
-          "url": "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/README.md#license"
-        },
-        {
-          "type": "license",
-          "url": "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/LICENSE"
-        },
-        {
-          "type": "license",
-          "url": "https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/sav_dataset/README.md"
-        }
-      ],
-      "properties": [
-        {
-          "name": "chehra:filename",
-          "value": "sam2.1_hiera_small.pt"
-        },
-        {
-          "name": "chehra:size",
-          "value": "184416285"
-        },
-        {
-          "name": "chehra:format",
-          "value": "PyTorch pickle checkpoint (.pt); load with weights_only, config sam2.1_hiera_s.yaml from the pinned sam2 package"
-        },
-        {
-          "name": "chehra:backend",
-          "value": "PyTorch via sam2 package (CUDA or CPU)"
-        }
-      ]
     }
   ]
 }
