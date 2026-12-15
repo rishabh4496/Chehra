@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "stage": "10",
-  "status": "BLOCKED",
+  "status": "COMPLETE",
   "review": "APPROVED",
   "commit": "299661a54add0e5588c9753c876487983277a6f1",
   "spec": {
@@ -9,16 +9,14 @@
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [
-    "Trusted release signing identity and deployment allowlist not provisioned."
-  ],
+  "blockers": [],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
   "next_stage": "11",
-  "advance_allowed": false,
+  "advance_allowed": true,
   "review_record": "docs/stages/10/review-6.md",
   "previous_stage": {
     "stage": "09",
@@ -29,9 +27,9 @@
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Codex",
-    "path": "G:\\workspace\\Chehra-stage10-unblock",
-    "branch": "stage/10-unblock-local"
+    "owner": "Claude Opus 5.5",
+    "path": "G:\\workspace\\Chehra-stage11",
+    "branch": "stage/11-multiview-uncertainty"
   },
   "evidence": "docs/stages/10/evidence.md",
   "reviewer": {
@@ -133,5 +131,12 @@
     },
     "calibration_tests_passed_without_private_bundle": "30 passed, 3 skipped"
   },
-  "published_baseline": "bd0d0e66c06360c57a51762c95f0cb5bb554ff9a"
+  "published_baseline": "bd0d0e66c06360c57a51762c95f0cb5bb554ff9a",
+  "deferred_release_blockers": [
+    {
+      "blocker": "Trusted release signing identity and deployment allowlist not provisioned.",
+      "owner_stage": "36",
+      "decision": "Owner chose on 2026-12-16 to defer the release signer to Stage 36 and close Stage 10; local development continues with the local development-signed manifest, which is not a release credential. Nothing ships until a release signer exists."
+    }
+  ]
 }
