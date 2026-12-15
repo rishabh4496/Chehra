@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "stage": "06",
-  "status": "AWAITING_REVIEW",
-  "review": "PENDING",
+  "status": "BLOCKED",
+  "review": "CHANGES_REQUIRED",
   "commit": "df226dfb8c1c6e41d52048bd0bfd7a3d16e0a47b",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -45,7 +45,7 @@
   },
   "reviewer": {
     "preferred": "Sonnet High",
-    "actual": null,
-    "verdict": null
+    "actual": "Sonnet-family model; effort level unverified",
+    "verdict": "CHANGES_REQUIRED"
   }
 }
