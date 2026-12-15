@@ -1,18 +1,15 @@
 {
   "schema_version": 1,
   "stage": "04",
-  "status": "BLOCKED",
+  "status": "AWAITING_REVIEW",
   "review": "PENDING",
-  "commit": "10490975cc745cc9610e9fbd35e9387930e587b9",
+  "commit": "cc79320ca5a237e3782f2c172cea6d7099048498",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [
-    "Desktop npm and Tauri Cargo lockfiles unavailable due to registry access and missing local cache.",
-    "Fresh desktop build and GitHub CI have not been verified."
-  ],
+  "blockers": [],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
@@ -20,7 +17,7 @@
   },
   "next_stage": "05",
   "advance_allowed": false,
-  "review_record": null,
+  "review_record": "docs/stages/04/review.md",
   "previous_stage": {
     "stage": "03",
     "commit": "9e724c5f7844bf0ca70ae1f8eaceb685fa5eaab5",
@@ -34,10 +31,16 @@
     "path": "G:\\workspace\\Chehra-stage04",
     "branch": "stage/04-foundation"
   },
-  "evidence": "docs/stages/04/evidence.md",
+  "evidence": "docs/stages/04/fix.md",
   "reviewer": {
     "preferred": "Sonnet Medium",
     "actual": null,
-    "verdict": null
+    "verdict": null,
+    "previous": "CHANGES_REQUIRED at f89f23f (docs/stages/04/review.md)"
+  },
+  "ci": {
+    "run": "https://github.com/rishabh4496/Chehra/actions/runs/49516803748",
+    "commit": "4f6d131",
+    "conclusion": "success"
   }
 }

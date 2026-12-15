@@ -36,3 +36,6 @@ exports/
 
 # Original desktop application icon
 !apps/desktop/src-tauri/icons/icon.png
+
+# Tauri generated schemas
+apps/desktop/src-tauri/gen/

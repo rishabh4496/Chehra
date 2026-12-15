@@ -12,7 +12,7 @@ Owner Sol 6.2 High on `stage/03-supply-chain` in `G:\workspace\Chehra-stage03`. 
 | `git diff --check` and staged diff check | 0 | Whitespace validation passed. |
 | `Get-Command syft,osv-scanner` | Not found | Both commands absent. Official GitHub release API probe returned curl 6. No scanner results claimed. |
 
-Git staging, staged diff check and the implementation commit exited 0. Implementation commit `0272510001e03be07ddaa252dc5e88a797009075` is on the local Stage 03 branch.
+Git staging, staged diff check and the implementation commit exited 0. Implementation commit `9e724c5f7844bf0ca70ae1f8eaceb685fa5eaab5` is on the local Stage 03 branch.
 
 Changed code in `scripts/models.py` and `scripts/model_security.py`. Added and extended `tests/registry/test_security.py` and `tests/registry/test_models.py`. Updated the README, stage state, context index, handoff, tool lock and this stage's audit and evidence. The model registry, notices and model SBOM stayed byte-for-byte at Stage 02.
 

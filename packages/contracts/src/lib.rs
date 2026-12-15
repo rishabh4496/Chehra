@@ -159,7 +159,8 @@ mod tests {
         let mut session = Session::new(&"a".repeat(64)).unwrap();
         let input = format!(
             r#"{{"version":1,"token":"{}","id":"{}","kind":"hello","payload":[[1]]}}"#,
-            "a".repeat(64), "b".repeat(32)
+            "a".repeat(64),
+            "b".repeat(32)
         );
         assert!(session.handle(input.as_bytes()).is_err());
     }
