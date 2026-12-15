@@ -6,6 +6,7 @@ import { projectCall, type ProjectStatus } from "../project/api";
 type ReferenceSet = {
   consent: { subject: string; date: string; original_hashes: string[] } | null;
   coverage: Record<string, number>;
+  removable_imports: number;
   items: { id: number; name: string; state: string; reason: string | null; video: boolean }[];
 };
 type Candidate = { box: number[] | null; yaw: number | null; reason: string | null; landmark_confidence: number | null };
@@ -17,6 +18,7 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
   const [source, setSource] = useState("");
   const [subject, setSubject] = useState("");
   const [consent, setConsent] = useState(false);
+  const [removeImports, setRemoveImports] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<{ id: number; frame: number; detail: Detail } | null>(null);
@@ -71,10 +73,18 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
         ) : (
           <div className="stack-sm">
             <p>Consent recorded for {data.consent.subject}. {data.consent.original_hashes.length} original files bound to this project.</p>
+            {data.removable_imports > 0 ? (
+              <label><input type="checkbox" checked={removeImports} disabled={busy}
+                onChange={(event) => setRemoveImports(event.target.checked)} /> Also remove the {data.removable_imports} media files imported by this reference set from the project.</label>
+            ) : <p>No imports are tracked for removal in this reference set.</p>}
             <Button disabled={busy} onClick={() => {
-              if (!window.confirm("Remove reference consent and review results? Imported originals remain in Project Dashboard.")) return;
+              const prompt = removeImports
+                ? "Clear this reference set and remove its newly imported media from the project? Save and close to finalize. Source files will be kept."
+                : "Clear this reference set? Imported originals will stay in Project Dashboard.";
+              if (!window.confirm(prompt)) return;
               void run(async () => {
-                update(await projectCall<Update>("reference.clear", { confirmed: true }));
+                update(await projectCall<Update>("reference.clear", { confirmed: true, remove_imports: removeImports }));
+                setRemoveImports(false);
                 setSelection(null);
                 setConsent(false);
               });

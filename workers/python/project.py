@@ -874,9 +874,9 @@ class Service:
         import reference
         return reference.ingest(self._need(), source, subject, scope, confirmed)
 
-    def op_reference_clear(self, confirmed) -> dict:
+    def op_reference_clear(self, confirmed, remove_imports=False) -> dict:
         import reference
-        return reference.clear(self._need(), confirmed)
+        return reference.clear(self._need(), confirmed, remove_imports)
 
     def op_reference_analyze(self, item_id) -> dict:
         import reference

@@ -10,8 +10,8 @@
     "revision": "2.0"
   },
   "blockers": [
-    "Real reference fixtures and fixture-specific consent record are unavailable in the provided workspace.",
-    "MediaPipe runtime and a configured signed model trust path are unavailable. Live angle and rejection validation remain pending."
+    "Real reference fixtures and fixture-specific consent are missing.",
+    "Known-angle, confidence, mixed-subject and real UI coverage evidence is required before independent approval."
   ],
   "review_policy": {
     "codex_fallback_authorized": true,
@@ -31,11 +31,11 @@
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Sol 6.2 High",
-    "path": "G:\\workspace\\Chehra-stage08",
-    "branch": "stage/08-identity-ingestion"
+    "owner": "Codex GPT-6.2 Sol",
+    "path": "G:\\workspace\\Chehra-stage08-fix",
+    "branch": "stage/08-fix-local"
   },
-  "evidence": "docs/stages/08/evidence.md",
+  "evidence": "docs/stages/08/runtime-validation.md",
   "reviewer": {
     "preferred": "Sonnet High",
     "actual": "Claude Sonnet 5.5 (effort unverified)",
@@ -48,6 +48,10 @@
     "project_tests_passed": 34,
     "project_tests_skipped": 2,
     "reference_ui_e2e_passed": 1,
-    "real_fixture_acceptance": false
-  }
+    "real_fixture_acceptance": false,
+    "reference_tests_passed": 19,
+    "signed_model_synthetic_cpu_smoke": true,
+    "signed_model_browser_smoke": true
+  },
+  "published_baseline": "3334cfb6a9a2cc8656d0557800deb2159bfe7831"
 }

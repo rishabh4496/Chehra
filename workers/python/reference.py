@@ -53,7 +53,8 @@ def summary(project):
     # Detailed candidate arrays are fetched one image or video frame at a time.
     rows = [{**{k: item[k] for k in ("id", "name", "state", "reason")},
              "video": item.get("video", False)} for item in data["items"]] if data else []
-    return {"consent": data["consent"] if data else None, "items": rows, "coverage": bins}
+    return {"consent": data["consent"] if data else None, "items": rows, "coverage": bins,
+            "removable_imports": len(data.get("added_media", ())) if data else 0}
 
 
 def ingest(project, source, subject, scope, confirmed):
@@ -80,7 +81,7 @@ def ingest(project, source, subject, scope, confirmed):
     if _load(project) is not None:
         raise p.ProjectError("capture_exists", "This project already has a reference set.")
     data = {"consent": {"subject": subject, "scope": scope, "date": p.now(),
-                        "project_id": project.status()["project_id"], "original_hashes": []}, "items": []}
+                        "project_id": project.status()["project_id"], "original_hashes": []}, "items": [], "added_media": []}
     _save(project, data)
     seen = set()
     for path in paths:
@@ -91,6 +92,8 @@ def ingest(project, source, subject, scope, confirmed):
                                   "reason": exc.message[:120]})
             continue
         sha = result["sha256"]
+        if not result["duplicate"]:
+            data["added_media"].append(sha)
         duplicate = sha in seen
         seen.add(sha)
         data["items"].append({"id": len(data["items"]), "name": path.name[:64], "sha": sha,
@@ -104,11 +107,20 @@ def ingest(project, source, subject, scope, confirmed):
     return {"reference": summary(project), "project": project.status()}
 
 
-def clear(project, confirmed):
-    if confirmed is not True:
-        raise p.ProjectError("confirmation_required", "Confirm removal of this project's reference consent and review record.")
+def clear(project, confirmed, remove_imports=False):
+    if confirmed is not True or type(remove_imports) is not bool:
+        raise p.ProjectError("confirmation_required", "Confirm removal of the reference set.")
+    data = _load(project)
+    if data is None:
+        raise p.ProjectError("invalid_reference", "This project has no reference set.")
+    if data["consent"]["project_id"] != project.status()["project_id"]:
+        raise p.ProjectError("consent_required", "Reference consent belongs to another project.")
+    # Only unlink rows created by this capture set. Existing project media must survive.
+    added = set(data.get("added_media", ())) & set(data["consent"]["original_hashes"])
     with p.txn(project.con):
         project.con.execute("DELETE FROM reference_set")
+        if remove_imports:
+            project.con.executemany("DELETE FROM media WHERE sha256=?", [(sha,) for sha in added])
         p.bump(project.con)
     return {"reference": summary(project), "project": project.status()}
 

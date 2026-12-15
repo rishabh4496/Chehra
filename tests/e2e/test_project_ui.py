@@ -162,6 +162,32 @@ class ProjectUiTests(unittest.TestCase):
                 browser.close()
                 bridge.stop()
 
+    @unittest.skipUnless(os.environ.get("CHEHRA_STAGE08_SIGNED_SMOKE") == "1",
+                         "Requires the pinned runtime and a local signed model")
+    def test_real_detector_rejects_synthetic_no_face(self):
+        blank = self.media / "blank.png"
+        blank.write_bytes(png(width=320, height=240, pixel=(120, 120, 120)))
+        original = blank.read_bytes()
+        with sync_playwright() as p:
+            bridge, browser, page = self.launch(p)
+            try:
+                page.fill("#new-project-parent", str(self.parent))
+                page.fill("#new-project-name", "detector")
+                page.get_by_role("button", name="Create Local Project").click()
+                page.get_by_text("Project: detector").wait_for()
+                page.get_by_role("button", name="Faceset Studio", exact=True).click()
+                page.get_by_label("Authorized subject label").fill("Synthetic control")
+                page.get_by_label("Local image, folder or video path").fill(str(blank))
+                page.get_by_role("checkbox", name="I have permission", exact=False).check()
+                page.get_by_role("button", name="Import References").click()
+                page.get_by_role("button", name="Analyze", exact=True).click()
+                page.get_by_text("No distinct sample contains a face", exact=False).wait_for()
+                self.assertEqual(blank.read_bytes(), original)
+                self.assertEqual(page.get_by_text("0 accepted", exact=False).count(), 5)
+            finally:
+                browser.close()
+                bridge.stop()
+
     def test_import_exposes_new_media_page(self):
         bridge = Bridge(self.home)
         try:

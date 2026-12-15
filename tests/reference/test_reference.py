@@ -15,11 +15,11 @@ import project
 import reference
 
 
-def sample():
+def sample(pixel=(100, 120, 150)):
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     return (project.PNG_SIGNATURE + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(bytes((0, 100, 120, 150)))) + chunk(b"IEND", b""))
+            + chunk(b"IDAT", zlib.compress(bytes((0, *pixel)))) + chunk(b"IEND", b""))
 
 
 class ReferencesTests(unittest.TestCase):
@@ -80,3 +80,21 @@ class ReferencesTests(unittest.TestCase):
         self.service.op_reference_clear(True)
         self.assertIsNone(self.service.op_reference_status()["consent"])
         self.assertEqual(self.service.project.status()["media_count"], 1)
+
+    def test_clear_removes_only_new_reference_media(self):
+        existing = self.root / "existing.png"
+        existing.write_bytes(sample())
+        old = self.service.project.import_media(str(existing))["sha256"]
+        fresh = self.source / "distinct.png"
+        original = sample((20, 30, 40))
+        fresh.write_bytes(original)
+        self.ingest(self.source)
+        self.assertEqual(self.service.project.status()["media_count"], 2)
+        added = self.service.project.verified_asset(hashlib.sha256(original).hexdigest())
+        self.service.op_reference_clear(True, remove_imports=True)
+        self.assertEqual(self.service.project.referenced(), {old})
+        self.assertEqual(fresh.read_bytes(), original)
+        self.service.op_project_save()
+        self.service.op_project_close()
+        self.assertFalse(added.exists())
+        self.assertTrue(fresh.is_file())
