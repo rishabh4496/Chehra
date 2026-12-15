@@ -25,6 +25,10 @@ Fix commit on `stage/04-foundation`, after the CHANGES REQUIRED review (`f89f23f
 | IPC, registry and charter suites | 0 | 7, 27 and 9 tests OK |
 | `python -m compileall -q scripts workers tests` and `scan_secrets.py` | 0 | Clean |
 
+## Fresh clone
+
+`git clone` of commit `3210d5f` into an empty folder, then the CI steps in order (`npm ci`, frontend build, fmt, Clippy, Rust tests, desktop build, compileall, IPC, registry and charter suites, secret scan, dependency scan): all exited 0, 0 advisories. This is a local clone, not GitHub Actions.
+
 ## Not verified
 
 - **CI has not run.** The workflow needs a push to GitHub. No claim of a green run is made.
