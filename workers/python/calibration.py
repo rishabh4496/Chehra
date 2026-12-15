@@ -313,6 +313,34 @@ class ViewObservation:
                 raise CalibrationError("silhouette_px must be (M, 2)")
 
 
+# Dense105 positions 17..67 follow iBUG 17..67. The jaw and extra points are
+# intentionally unobserved. MediaPipe contour definitions are pinned in the mapping note.
+MEDIAPIPE_IBUG_INNER = (
+    70, 63, 105, 66, 107, 336, 296, 334, 293, 300,
+    168, 6, 197, 1, 98, 97, 2, 326, 327,
+    33, 160, 158, 133, 153, 144, 362, 385, 387, 263, 373, 380,
+    61, 40, 37, 0, 267, 270, 291, 321, 314, 17, 84, 91,
+    78, 81, 13, 311, 308, 402, 14, 178,
+)
+
+
+def chehra_observation_from_mediapipe(points: np.ndarray, width: int, height: int) -> ViewObservation:
+    """Map normalized MediaPipe XY to dense105. Unmapped or off-image points have zero weight."""
+    xy = np.asarray(points, dtype=np.float64)
+    if xy.ndim != 2 or xy.shape[0] not in (468, 478) or xy.shape[1] != 2:
+        raise CalibrationError("MediaPipe landmarks must be (468 or 478, 2)")
+    if type(width) is not int or type(height) is not int or min(width, height) <= 0:
+        raise CalibrationError("Image dimensions must be positive integers")
+    selected = xy[list(MEDIAPIPE_IBUG_INNER)]
+    valid = np.isfinite(selected).all(axis=1) & (selected >= 0).all(axis=1) & (selected <= 1).all(axis=1)
+    if not (valid[36 - 17] and valid[45 - 17]):
+        raise CalibrationError("Both outer eye corners are required for normalized error")
+    pixels, weights = np.zeros((105, 2)), np.zeros(105)
+    pixels[17:68][valid] = selected[valid] * [width, height]
+    weights[17:68] = valid  # Availability weights, not detector confidence.
+    return ViewObservation(pixels, weights)
+
+
 @dataclass(frozen=True)
 class BundleAdjustmentResult:
     intrinsics: CameraIntrinsics
@@ -327,6 +355,7 @@ class BundleAdjustmentResult:
     confidence_atlas: np.ndarray
     observed_vertex_counts: np.ndarray
     iterations: int
+    termination: str
 
 
 def _soft_silhouette_residuals(
@@ -438,14 +467,32 @@ def fit_multiview(
     n_landmarks = len(asset.landmark_indices)
     if any(len(o.landmarks_px) != n_landmarks for o in observations):
         raise CalibrationError(f"Every view needs exactly {n_landmarks} landmarks, one per asset landmark")
+    if any(np.count_nonzero(o.landmark_weights > 0) < 6 for o in observations):
+        raise CalibrationError("Each view needs at least six usable landmarks")
+    if n_views < 2 and not freeze_shape:
+        raise CalibrationError("Shared shape fitting needs at least two views")
+    if type(max_iters) is not int or max_iters < 2:
+        raise CalibrationError("max_iters must be an integer of at least two")
+    for name, value in (("huber_delta_px", huber_delta_px), ("outlier_threshold_px", outlier_threshold_px)):
+        if not math.isfinite(value) or value <= 0:
+            raise CalibrationError(f"{name} must be positive and finite")
+    for name, value in (("silhouette_weight", silhouette_weight), ("shape_reg", shape_reg), ("expr_reg", expr_reg)):
+        if not math.isfinite(value) or value < 0:
+            raise CalibrationError(f"{name} must be non-negative and finite")
 
     k_shape = asset.shapedirs.shape[2]
     k_expr = asset.exprdirs.shape[2]
-    shape0 = np.zeros(k_shape) if init_shape is None else ensure_finite(init_shape, "init_shape").reshape(k_shape)
+    def coefficients(value, size, name):
+        arr = ensure_finite(value, name).reshape(-1)
+        if arr.size != size:
+            raise CalibrationError(f"{name} dimension mismatch")
+        return arr
+
+    shape0 = np.zeros(k_shape) if init_shape is None else coefficients(init_shape, k_shape, "init_shape")
     exprs0 = (
         [np.zeros(k_expr) for _ in range(n_views)]
         if init_expressions is None
-        else [ensure_finite(e, "init_expr").reshape(k_expr) for e in init_expressions]
+        else [coefficients(e, k_expr, "init_expr") for e in init_expressions]
     )
     if len(exprs0) != n_views:
         raise CalibrationError("init_expressions length mismatch")
@@ -466,6 +513,19 @@ def fit_multiview(
         params[base + 6:base + view_stride] = exp
 
     inlier_masks = [obs.landmark_weights > 0 for obs in observations]
+    # Finite differences need only landmark and contour vertices. Keep full-mesh
+    # deformation for the final surface confidence calculation.
+    indices, inverse = np.unique(
+        np.concatenate((asset.landmark_indices, asset.contour_indices)), return_inverse=True
+    )
+    lm_indices = inverse[:n_landmarks]
+    contour_indices = inverse[n_landmarks:]
+    template = asset.v_template[indices]
+    shape_dirs = asset.shapedirs[indices]
+    expr_dirs = asset.exprdirs[indices]
+
+    def fitting_vertices(sh, exp):
+        return template + shape_dirs @ sh + expr_dirs @ exp
 
     def unpack(
         vec: np.ndarray,
@@ -500,8 +560,8 @@ def fit_multiview(
         intr, sh, rot_list, tvec_list, exp_list = unpack(vec, rots)
         lm_weights_list, sil_weights_list = [], []
         for obs, rot, tvec, exp, mask in zip(observations, rot_list, tvec_list, exp_list, masks, strict=True):
-            verts = deform_vertices(asset, sh, exp)
-            lm_cam = verts[asset.landmark_indices] @ rot.T + tvec
+            verts = fitting_vertices(sh, exp)
+            lm_cam = verts[lm_indices] @ rot.T + tvec
             z = np.maximum(lm_cam[:, 2], MIN_DEPTH_M)
             lm_proj = np.column_stack([
                 intr.fx * (lm_cam[:, 0] / z) + intr.cx,
@@ -511,7 +571,7 @@ def fit_multiview(
             w = np.where(mask, huber_sqrt_weights(err_2d, huber_delta_px) * np.sqrt(obs.landmark_weights), 0.0)
             lm_weights_list.append(w)
             if obs.silhouette_px is not None and len(obs.silhouette_px) > 0 and silhouette_weight > 0:
-                c_cam = verts[asset.contour_indices] @ rot.T + tvec
+                c_cam = verts[contour_indices] @ rot.T + tvec
                 cz = np.maximum(c_cam[:, 2], MIN_DEPTH_M)
                 c_proj = np.column_stack([
                     intr.fx * (c_cam[:, 0] / cz) + intr.cx,
@@ -534,8 +594,8 @@ def fit_multiview(
         for obs, rot, tvec, exp, lm_w, sil_w in zip(
             observations, rot_list, tvec_list, exp_list, lm_weights_list, sil_weights_list, strict=True
         ):
-            verts = deform_vertices(asset, sh, exp)
-            lm_cam = verts[asset.landmark_indices] @ rot.T + tvec
+            verts = fitting_vertices(sh, exp)
+            lm_cam = verts[lm_indices] @ rot.T + tvec
             z = lm_cam[:, 2]
             if not np.all(z > MIN_DEPTH_M):
                 raise CalibrationError("Invalid camera depth during optimization")
@@ -546,7 +606,7 @@ def fit_multiview(
             diff = (lm_proj - obs.landmarks_px) * lm_w[:, None]
             parts.append(diff.ravel())
             if sil_w is not None and obs.silhouette_px is not None:
-                c_cam = verts[asset.contour_indices] @ rot.T + tvec
+                c_cam = verts[contour_indices] @ rot.T + tvec
                 cz = c_cam[:, 2]
                 if np.all(cz > MIN_DEPTH_M):
                     c_proj = np.column_stack([
@@ -567,7 +627,7 @@ def fit_multiview(
         rots_init: Sequence[np.ndarray],
         masks: list[np.ndarray],
         step_limit: int,
-    ) -> tuple[np.ndarray, list[np.ndarray], int]:
+    ) -> tuple[np.ndarray, list[np.ndarray], int, str]:
         vec = vec_init.copy()
         rots = [r.copy() for r in rots_init]
         damping = 1e-2
@@ -617,15 +677,17 @@ def fit_multiview(
                     converged = rel < 1e-7 or float(np.linalg.norm(delta)) < 1e-6
                     break
                 damping *= 5.0
-            if not accepted or converged:
-                break
-        return vec, rots, iters_done
+            if converged:
+                return vec, rots, iters_done, "converged"
+            if not accepted:
+                return vec, rots, iters_done, "no_descent"
+        return vec, rots, iters_done, "iteration_limit"
 
     def _update_inlier_masks(vec: np.ndarray, rots: Sequence[np.ndarray]) -> None:
         intr, sh, rot_list, tvec_list, exp_list = unpack(vec, rots)
         for idx, (obs, rot, tvec, exp) in enumerate(zip(observations, rot_list, tvec_list, exp_list, strict=True)):
-            verts = deform_vertices(asset, sh, exp)
-            lm_cam = verts[asset.landmark_indices] @ rot.T + tvec
+            verts = fitting_vertices(sh, exp)
+            lm_cam = verts[lm_indices] @ rot.T + tvec
             z = np.maximum(lm_cam[:, 2], MIN_DEPTH_M)
             lm_proj = np.column_stack([
                 intr.fx * (lm_cam[:, 0] / z) + intr.cx,
@@ -633,18 +695,22 @@ def fit_multiview(
             ])
             err = np.linalg.norm(lm_proj - obs.landmarks_px, axis=1)
             candidate_inliers = (obs.landmark_weights > 0) & (err <= outlier_threshold_px)
-            if np.sum(candidate_inliers) >= 6:
-                inlier_masks[idx] = candidate_inliers
+            if np.sum(candidate_inliers) < 6:
+                raise CalibrationError("Too few landmarks within the outlier threshold")
+            inlier_masks[idx] = candidate_inliers
 
     # Phase 1: IRLS Huber-robust fit on all valid landmarks so gross outliers cannot hijack alignment.
-    phase1_iters = max(12, (max_iters * 2) // 3)
-    params, base_rots, it1 = _run_lm(params, base_rots, inlier_masks, phase1_iters)
+    phase1_iters = max(1, (max_iters * 2) // 3)
+    params, base_rots, it1, _ = _run_lm(params, base_rots, inlier_masks, phase1_iters)
     _update_inlier_masks(params, base_rots)
 
     # Phase 2: Polish on inliers and re-verify inlier set cleanly.
-    phase2_iters = max(8, max_iters - it1)
-    params, base_rots, it2 = _run_lm(params, base_rots, inlier_masks, phase2_iters)
+    phase2_iters = max_iters - it1
+    params, base_rots, it2, termination = _run_lm(params, base_rots, inlier_masks, phase2_iters)
     _update_inlier_masks(params, base_rots)
+    if any(2 * np.count_nonzero(mask) <= np.count_nonzero(obs.landmark_weights > 0)
+           for mask, obs in zip(inlier_masks, observations, strict=True)):
+        raise CalibrationError("A majority of usable landmarks must be inliers in every view")
     iters_done = it1 + it2
 
     if optimize_intrinsics and abs(float(params[0])) > FOCAL_LOG_BOUND - 0.02:
@@ -678,4 +744,5 @@ def fit_multiview(
         confidence_atlas=atlas,
         observed_vertex_counts=obs_counts,
         iterations=iters_done,
+        termination=termination,
     )

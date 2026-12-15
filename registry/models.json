@@ -110,8 +110,8 @@
       "id": "chehra-head",
       "name": "Chehra head 1.0.0 (owner adaptation of FLAME 2023 Open)",
       "kind": "model",
-      "status": "quarantined",
-      "reason": "CC BY 4.0 plus provider restrictions that stay in force on this adaptation: no pornographic use, and no fake, libelous, misleading or defamatory content (peer-reviewed scientific analysis excepted). The owner's bundle was verified bit-identical to the pinned upstream arrays and its landmarks reproduce from the model. Quarantined until the owner records acceptance of those restrictions, the MediaPipe-to-iBUG landmark mapping is reviewed, and the manifest is signed. Not downloadable (no hosted source yet).",
+      "status": "approved",
+      "reason": "Approved for local calibration only. Owner accepted FLAME 2023 Open restrictions on 2026-12-15. Import the pinned converted file offline. No hosted distribution is authorized.",
       "supplier": "Owner adaptation of Max Planck Institute for Intelligent Systems FLAME 2023 Open",
       "source_url": null,
       "revision": "1.0.0",
@@ -125,10 +125,10 @@
           "https://creativecommons.org/licenses/by/4.0/"
         ]
       },
-      "data_terms": "Adaptation of FLAME 2023 Open. Changes: repackaged without chumpy/scipy as NumPy arrays, dense105 landmark embedding added, converted to safetensors. Attribution and citation of the FLAME paper required; the provider's content restrictions apply to every use. Academic FLAME 2017-2023 files are noncommercial and refused.",
+      "data_terms": "Adaptation of FLAME 2023 Open. Changes: repackaged without chumpy/scipy as NumPy arrays, dense105 landmark embedding added, converted to safetensors. Attribution and citation of the FLAME paper required; the provider's content restrictions apply to every use. Academic FLAME 2017-2023 files are noncommercial and refused. Owner confirmed acceptance of these restrictions for local calibration on 2026-12-15. No pornographic, fake, libelous, misleading or defamatory content. Mark modifications and cite the FLAME paper: https://doi.org/10.1145/3130800.3130813.",
       "format": "safetensors converted by scripts/convert_chehra.py (v_template, shapedirs, exprdirs, faces, landmark_indices, contour_indices, iod_pair)",
       "backend": "Geometry fitting (Stage 10)",
-      "fallback": "None; Stage 10 is blocked until approved.",
+      "fallback": "None; reject unverified or missing local assets.",
       "attribution": "Li, Bolkart, Black, Li, Romero. Learning a model of facial shape and expression from 4D scans. ACM TOG 2017.",
       "source_artifact": {
         "filename": "chehra.npz",
@@ -177,7 +177,8 @@
           "size": 53023716,
           "reason": "Academic Model License (non-commercial research only; single user, no redistribution; commercial use needs a separate agreement). Not FLAME 2023 Open."
         }
-      ]
+      ],
+      "distribution": "local-only"
     },
     {
       "id": "depth-anything-v2-small",

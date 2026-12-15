@@ -226,6 +226,22 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual(self.leftovers(), ["good.task"])
         self.assertEqual(self.server.requests, [])
 
+    def test_local_only_requires_pinned_offline_import(self):
+        local = dict(self.good(), distribution="local-only", source_url=None)
+        models.validate({"registry_version": "test", "artifacts": [local]})
+        with self.assertRaisesRegex(models.VerificationError, "offline"):
+            models.install(local, self.dest)
+        source = Path(tempfile.mkdtemp()) / "source.task"
+        self.addCleanup(lambda: __import__("shutil").rmtree(source.parent, ignore_errors=True))
+        source.write_bytes(GOOD)
+        registry = {"registry_version": "test", "artifacts": [local]}
+        self.assertEqual(models.import_file(registry, source, self.dest)[1], "installed")
+        self.assertEqual(models.install(local, self.dest), "present")
+        self.assertEqual(self.server.requests, [])
+        local["source_url"] = "https://example.com/model.task"
+        with self.assertRaisesRegex(models.RegistryError, "local-only"):
+            models.validate(registry)
+
     def test_validation_rejects_unsafe_approvals(self):
         base = self.good()
         cases = {"spdx": ("license", {"spdx": "CC-BY-NC-4.0", "evidence": ["x"]}),

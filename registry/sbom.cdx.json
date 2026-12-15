@@ -125,6 +125,56 @@
           "value": "MediaPipe Tasks (CPU or GPU delegate)"
         }
       ]
+    },
+    {
+      "type": "machine-learning-model",
+      "bom-ref": "chehra-head",
+      "name": "Chehra head 1.0.0 (owner adaptation of FLAME 2023 Open)",
+      "version": "1.0.0",
+      "supplier": {
+        "name": "Owner adaptation of Max Planck Institute for Intelligent Systems FLAME 2023 Open"
+      },
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3479d07e567c1e9b44ccc435f4505e0f1276c81f6e72cba775be2499ddfb9575"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "CC-BY-4.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "license",
+          "url": "https://flame.is.tue.mpg.de/modellicense.html"
+        },
+        {
+          "type": "license",
+          "url": "https://creativecommons.org/licenses/by/4.0/"
+        }
+      ],
+      "properties": [
+        {
+          "name": "chehra:filename",
+          "value": "chehra_head.safetensors"
+        },
+        {
+          "name": "chehra:size",
+          "value": "48462120"
+        },
+        {
+          "name": "chehra:format",
+          "value": "safetensors converted by scripts/convert_chehra.py (v_template, shapedirs, exprdirs, faces, landmark_indices, contour_indices, iod_pair)"
+        },
+        {
+          "name": "chehra:backend",
+          "value": "Geometry fitting (Stage 10)"
+        }
+      ]
     }
   ]
 }

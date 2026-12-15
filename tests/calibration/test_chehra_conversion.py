@@ -140,10 +140,12 @@ class ConversionTests(unittest.TestCase):
 
 
 class RegistryStateTests(unittest.TestCase):
-    def test_chehra_head_stays_quarantined_with_exact_pins(self):
+    def test_chehra_head_is_local_only_with_exact_pins(self):
         registry = models.validate(json.loads((ROOT / "registry/models.json").read_text(encoding="utf-8")))
         entry = next(a for a in registry["artifacts"] if a["id"] == "chehra-head")
-        self.assertEqual(entry["status"], "quarantined")
+        self.assertEqual(entry["status"], "approved")
+        self.assertEqual(entry["distribution"], "local-only")
+        self.assertIsNone(entry["source_url"])
         self.assertEqual(entry["license"]["spdx"], "CC-BY-4.0")
         pins = [entry[k] for k in ("source_artifact", "landmark_source")] + [{"sha256": next(a for a in registry["artifacts"] if a["id"] == "flame-2023-open")["sha256"]}]
         hashes = [entry["sha256"]] + [p["sha256"] for p in pins] + [r["sha256"] for r in entry["rejected_sources"]]
@@ -151,7 +153,7 @@ class RegistryStateTests(unittest.TestCase):
         self.assertEqual(len(set(hashes)), len(hashes))
         self.assertTrue(all(len(h) == 64 and h == h.lower() for h in hashes))
         self.assertIsInstance(entry["size"], int)
-        self.assertIn("pornographic", entry["reason"])  # the provider restrictions must stay visible on the adaptation
+        self.assertIn("pornographic", entry["data_terms"])  # preserve provider restrictions
 
 
 @unittest.skipUnless(os.environ.get("CHEHRA_BUNDLE_DIR"), "needs the owner's Chehra bundle (CHEHRA_BUNDLE_DIR)")
