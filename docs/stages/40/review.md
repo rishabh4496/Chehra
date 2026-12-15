@@ -6,8 +6,8 @@
 
 ## Verified Test Results (Post-Final Code Edits)
 - `apps/desktop` `npm run build` (`tsc --noEmit && vite build`): exit `0`
-- `apps/desktop/src-tauri` `cargo build --release`: exit `0` (`target/release/chehra-desktop.exe`, `8,580,608` bytes, unsigned)
-- Rust unit & contract tests: `packages/contracts` (`4 passed`), `apps/desktop/src-tauri` (`4 passed`), `workers/supervisor` (`0 tests`, compiled cleanly)
+- `apps/desktop/src-tauri` `cargo build --release`: exit `0` (`target/release/chehra-desktop.exe`, `8,571,904` bytes, unsigned; auto-resolves `.venv\Scripts\python.exe` and `workers\python\worker.py`)
+- Rust unit & contract tests: `packages/contracts` (`4 passed`), `apps/desktop/src-tauri` (`5 passed`), `workers/supervisor` (`0 tests`, compiled cleanly)
 - Security scans: `scripts/scan_secrets.py` (`exit 0`), `scripts/scan_dependencies.py` (`459` locked packages scanned, `0` findings, `exit 0`)
 - Python & Playwright suites (`234 passed, 6 skipped, 0 failed` across 16 test directories):
   - `charter`: `9` OK

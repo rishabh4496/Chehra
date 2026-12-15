@@ -27,6 +27,15 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<{ id: number; frame: number; detail: Detail } | null>(null);
   const [face, setFace] = useState<number | null>(null);
+  const [rigName, setRigName] = useState("reconstructed_rig");
+  const [rigMode, setRigMode] = useState<"calibrated" | "parametric">("calibrated");
+  const [reconStatus, setReconStatus] = useState<string | null>(null);
+  const [expProvider, setExpProvider] = useState<"openai" | "gemini">("openai");
+  const [expBudget, setExpBudget] = useState("2.50");
+  const [expConsent, setExpConsent] = useState(false);
+  const [expOffline, setExpOffline] = useState(true);
+  const [expCands, setExpCands] = useState<{ cache_key: string; target_yaw_deg: number; target_pitch_deg: number; provider: string; status: string; cost_usd: number }[]>([]);
+  const [expStatus, setExpStatus] = useState<string | null>(null);
   const alert = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -35,6 +44,9 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
       (value) => { if (active) setData(value); },
       (failure: unknown) => { if (active) setError(String(failure)); },
     );
+    void projectCall<{ candidates: typeof expCands }>("studio.expand_status")
+      .then((res) => { if (active) setExpCands(res.candidates); })
+      .catch(() => {});
     return () => { active = false; };
   }, []);
   useEffect(() => { if (error) alert.current?.focus(); }, [error]);
@@ -183,6 +195,84 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
             {busy && <p role="status">Working locally.</p>}
           </Card>
         </>
+      )}
+      {data && (
+        <div className="grid-2col">
+          <Card title="3D Identity Reconstruction" description="Builds and activates a persistent .faceset3d identity for 3D Viewport, Timeline, and Export.">
+            <div className="field">
+              <label htmlFor="recon-name" className="field-label">Identity Package Name</label>
+              <input id="recon-name" className="input" value={rigName} onChange={(e) => setRigName(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="recon-mode" className="field-label">Reconstruction Mode</label>
+              <select id="recon-mode" className="select" value={rigMode} onChange={(e) => setRigMode(e.target.value as "calibrated" | "parametric")}>
+                <option value="calibrated">Calibrated Metric Rig (Local Ready)</option>
+                <option value="parametric">Parametric Head Fit (Requires Signed chehra-head + Confirmed Faces)</option>
+              </select>
+            </div>
+            <Button
+              variant="primary"
+              disabled={busy || !rigName.trim()}
+              onClick={() => void run(async () => {
+                const res = await projectCall<{ exported: string; active: string; size: number }>("studio.reconstruct_id", { name: rigName, mode: rigMode });
+                setReconStatus(`Activated ${res.exported} (${res.size.toLocaleString("en-US")} bytes). Switch to 3D Viewport or Timeline to preview.`);
+              })}
+            >
+              Reconstruct &amp; Activate 3D Identity
+            </Button>
+            {reconStatus && <p className="field-hint" role="status">{reconStatus}</p>}
+          </Card>
+
+          <Card title="Optional 5-Angle Expansion" description="Off by default. Synthesizes missing pose views using explicit upload consent, budget cap, and local cache.">
+            <div className="row-wrap">
+              <div className="field" style={{ flex: 1 }}>
+                <label htmlFor="exp-provider" className="field-label">Provider</label>
+                <select id="exp-provider" className="select" value={expProvider} onChange={(e) => setExpProvider(e.target.value as "openai" | "gemini")}>
+                  <option value="openai">OpenAI (gpt-image-1)</option>
+                  <option value="gemini">Google Gemini (gemini-2.5-flash-image)</option>
+                </select>
+              </div>
+              <div className="field" style={{ flex: 1 }}>
+                <label htmlFor="exp-budget" className="field-label">USD Budget Cap</label>
+                <input id="exp-budget" className="input mono" value={expBudget} onChange={(e) => setExpBudget(e.target.value)} />
+              </div>
+            </div>
+            <label><input type="checkbox" checked={expConsent} onChange={(e) => setExpConsent(e.target.checked)} /> I explicitly consent to sending reference crops to this selected provider.</label>
+            <label><input type="checkbox" checked={expOffline} onChange={(e) => setExpOffline(e.target.checked)} /> Offline / Cache-Only (zero outbound network)</label>
+            <Button
+              disabled={busy || !expConsent}
+              onClick={() => void run(async () => {
+                const res = await projectCall<{ generated: number; spent_usd: number; candidates: typeof expCands }>("studio.expand_missing", {
+                  provider: expProvider, budget_usd: Number(expBudget) || 2.5, preset: 39, consent_confirmed: expConsent, offline_mode: expOffline, max_bins: 2,
+                });
+                setExpCands(res.candidates);
+                setExpStatus(`Generated ${res.generated} candidate(s) · Spent $${res.spent_usd.toFixed(2)}`);
+              })}
+            >
+              Expand Missing Angles
+            </Button>
+            {expStatus && <p className="field-hint" role="status">{expStatus}</p>}
+            {expCands.length > 0 && (
+              <div className="stack-sm">
+                {expCands.map((c) => (
+                  <div key={c.cache_key} className="alert">
+                    <span>Yaw {c.target_yaw_deg}° / Pitch {c.target_pitch_deg}° · {c.provider} · {c.status}</span>
+                    <div className="row-wrap">
+                      <Button size="sm" onClick={() => void run(async () => {
+                        const r = await projectCall<{ candidates: typeof expCands }>("studio.expand_decide", { cache_key: c.cache_key, decision: "approved" });
+                        setExpCands(r.candidates);
+                      })}>Approve</Button>
+                      <Button size="sm" variant="danger" onClick={() => void run(async () => {
+                        const r = await projectCall<{ candidates: typeof expCands }>("studio.expand_decide", { cache_key: c.cache_key, decision: "rejected", reason: "Rejected by user" });
+                        setExpCands(r.candidates);
+                      })}>Reject</Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
       )}
     </div>
   );

@@ -36,7 +36,7 @@
     "python_and_e2e_skipped": 6,
     "python_and_e2e_failed": 0,
     "rust_contracts_passed": 4,
-    "rust_desktop_passed": 4,
+    "rust_desktop_passed": 5,
     "desktop_vite_build_exit": 0,
     "release_binary": "apps/desktop/src-tauri/target/release/chehra-desktop.exe",
     "benchmark_record": "docs/stages/32/benchmark.json",

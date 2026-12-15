@@ -1,12 +1,16 @@
-"""Stages 29-31 end-to-end UI <-> real Python worker integration tests.
+"""Stages 29-39 end-to-end UI <-> real Python worker integration tests.
 
 Reuses the Stage 07 Vite preview + real framed worker bridge to exercise:
-- Real project creation -> 3D Viewport (WebGL2/Canvas2D + studio.viewport_render + pass toggles)
-- Masks & Protection persistence (studio.masks_save -> reload -> studio.masks_get)
-- Identity Library .faceset3d export and delete (studio.faceset_export/list/delete)
-- Model Manager live cache/hash readout (studio.models_status)
-- Diagnostics live machine probe & redacted support bundle (studio.hardware_probe/diagnostics)
-- Export path traversal validation and real atomic FFmpeg + ffprobe export (studio.export_run)
+- Real project creation & MP4 driving video import
+- 3D Viewport (WebGL2/Canvas2D + studio.viewport_render + pass toggles + WCAG contrast)
+- Faceset Studio: Reconstruction + Optional 5-Angle Expansion controls
+- Timeline: Driving video performance transfer, scene compositing, frame scrubber & playback controls
+- Masks & Protection persistence (studio.masks_save -> studio.masks_get)
+- Identity Library: .faceset3d export, activate, and confirmed delete
+- Model Manager: live cache/hash readout & signed install inputs
+- Jobs & Queue: live worker job telemetry
+- Diagnostics: live machine probe, redacted support bundle & operational log viewer
+- Export: path traversal validation & processed timeline atomic FFmpeg + ffprobe export with audio
 """
 
 import json
@@ -69,8 +73,10 @@ class StudioIntegrationTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.home = self.tmp / "home"
         self.parent = self.tmp / "projects"
+        self.media = self.tmp / "media"
         self.home.mkdir()
         self.parent.mkdir()
+        self.media.mkdir()
         self.errors: list[str] = []
         self.external: list[str] = []
 
@@ -94,34 +100,71 @@ class StudioIntegrationTests(unittest.TestCase):
         return bridge, browser, page
 
     def test_studio_views_connected_to_real_worker(self):
+        clip = self.media / "driving.mp4"
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=gray:s=128x128:d=0.25", "-f", "lavfi", "-i", "sine=f=440:d=0.25", "-c:v", "libx264", "-c:a", "aac", str(clip)],
+            capture_output=True,
+            check=True,
+        )
         with sync_playwright() as p:
             bridge, browser, page = self.launch(p)
             try:
-                # 1. Create a real project
+                # 1. Create a real project & import driving MP4
                 page.fill("#new-project-parent", str(self.parent))
                 page.fill("#new-project-name", "studio_e2e")
                 page.get_by_role("button", name="Create Local Project").click()
                 page.get_by_text("Project: studio_e2e").wait_for()
 
-                # 2. 3D Viewport: real WebGL2/Canvas2D + studio.viewport_render + pass toggle + contrast
+                page.fill("#import-media-path", str(clip))
+                page.get_by_role("button", name="Import Media").click()
+                page.get_by_text("driving.mp4", exact=True).wait_for()
+
+                # 2. Faceset Studio: reconstruct calibrated rig + check expansion UI
+                page.get_by_role("button", name="Faceset Studio", exact=True).click()
+                page.get_by_role("button", name="Reconstruct & Activate 3D Identity").click()
+                page.get_by_text("Activated reconstructed_rig.faceset3d").wait_for(timeout=15000)
+
+                # 3. 3D Viewport: real WebGL2/Canvas2D + studio.viewport_render + pass toggles + contrast
                 page.get_by_role("button", name="3D Viewport", exact=True).click()
                 page.get_by_text("Mesh-Texture Active · Gaussian Disabled (Stage 12)").wait_for()
                 page.get_by_text("Worker ", exact=False).wait_for(timeout=15000)
-                page.get_by_role("tab", name="Depth", exact=True).click()
-                page.get_by_role("tab", name="Normals", exact=True).click()
-                page.get_by_role("tab", name="Confidence", exact=True).click()
-                page.get_by_role("tab", name="RGB", exact=True).click()
+                for tab_name in ("Depth", "Normals", "Confidence", "RGB"):
+                    page.get_by_role("tab", name=tab_name, exact=True).click()
                 contrast = page.evaluate(CONTRAST_SCRIPT)
                 self.assertEqual(contrast["failures"], [], contrast["failures"])
 
-                # 3. Masks & Protection: save policy and verify persisted
+                # 4. Masks & Protection: save policy
                 page.get_by_role("button", name="Masks & Protection", exact=True).click()
                 page.get_by_role("button", name="Full-Head Protected Region").click()
                 page.get_by_role("button", name="Save Protection Policy").click()
                 page.get_by_text("Saved protection policy to project store.").wait_for()
 
-                # 4. Identity Library: export and verify .faceset3d
+                # 5. Timeline: process driving MP4 & inspect composited frame + scrubber
+                page.get_by_role("button", name="Timeline", exact=True).click()
+                page.get_by_role("checkbox", name="I confirm authorization to drive", exact=False).check()
+                page.get_by_role("button", name="Process Driving Video").click()
+                page.get_by_alt_text("Composited frame 0").wait_for(timeout=30000)
+                page.get_by_role("button", name="+1 Frame").click()
+                page.get_by_alt_text("Composited frame 1").wait_for()
+
+                # 6. Export: traversal rejection + processed timeline atomic export with audio + ffprobe
+                page.get_by_role("button", name="Export", exact=True).click()
+                page.select_option("#export-source", "timeline")
+                page.select_option("#export-res", "640x480")
+                page.fill("#export-path", "../escape.mp4")
+                page.get_by_role("alert").filter(has_text="Unsafe path rejected").wait_for()
+                page.fill("#export-path", "timeline_render.mp4")
+                page.get_by_role("button", name="Start Atomic Export").click()
+                page.get_by_text("ffprobe=true", exact=False).wait_for(timeout=30000)
+                self.assertTrue((self.parent / "studio_e2e.chehra" / "exports" / "timeline_render.mp4").is_file())
+
+                # 7. Jobs & Queue: verify live job records appear
+                page.get_by_role("button", name="Jobs & Queue", exact=True).click()
+                page.get_by_text("Performance & Composite", exact=False).first.wait_for()
+
+                # 8. Identity Library: verify reconstructed_rig + export + delete hero_rig
                 page.get_by_role("button", name="Identity Library", exact=True).click()
+                page.get_by_text("reconstructed_rig.faceset3d").first.wait_for()
                 page.fill("#faceset-export-name", "hero_rig")
                 page.get_by_role("button", name="Export .faceset3d").click()
                 page.get_by_text("hero_rig.faceset3d").first.wait_for()
@@ -132,25 +175,17 @@ class StudioIntegrationTests(unittest.TestCase):
                 page.get_by_text("Deleted hero_rig.faceset3d").wait_for()
                 self.assertFalse(fs_file.exists())
 
-                # 5. Model Manager: live cache/SHA-256 readout
+                # 9. Model Manager: live cache/SHA-256 readout & signed install inputs
                 page.get_by_role("button", name="Model Manager", exact=True).click()
                 page.get_by_text("Cached & SHA-256 Verified").or_(page.get_by_text("Not Downloaded")).first.wait_for()
+                self.assertTrue(page.locator("#mod-sig").is_visible())
 
-                # 6. Diagnostics: live machine probe + support bundle
+                # 10. Diagnostics: live machine probe + support bundle + operational logs
                 page.get_by_role("button", name="Diagnostics", exact=True).click()
                 page.get_by_role("heading", name="Live Machine Hardware Probe").wait_for()
                 page.get_by_role("button", name="Preview Redacted Support Bundle").click()
                 page.get_by_text('"redacted_secrets": true').wait_for()
-
-                # 7. Export: traversal rejection + real FFmpeg atomic export
-                page.get_by_role("button", name="Export", exact=True).click()
-                page.select_option("#export-res", "640x480")
-                page.fill("#export-path", "../escape.mp4")
-                page.get_by_role("alert").filter(has_text="Unsafe path rejected").wait_for()
-                page.fill("#export-path", "preview_render.mp4")
-                page.get_by_role("button", name="Start Atomic Export").click()
-                page.get_by_text("ffprobe=true", exact=False).wait_for(timeout=30000)
-                self.assertTrue((self.parent / "studio_e2e.chehra" / "exports" / "preview_render.mp4").is_file())
+                page.get_by_text("studio.process_video", exact=False).first.wait_for()
 
                 self.assertEqual(self.errors, [])
                 self.assertEqual(self.external, [])

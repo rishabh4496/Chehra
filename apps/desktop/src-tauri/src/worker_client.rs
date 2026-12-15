@@ -21,6 +21,53 @@ fn random_hex(bytes: usize) -> Result<String, String> {
     Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
+fn resolve_repo_file(rel: &str) -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors() {
+            let candidate = ancestor.join(rel);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for ancestor in manifest.ancestors() {
+        let candidate = ancestor.join(rel);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+pub fn resolve_default_python() -> String {
+    if let Ok(val) = std::env::var("CHEHRA_PYTHON") {
+        if !val.trim().is_empty() {
+            return val;
+        }
+    }
+    #[cfg(windows)]
+    if let Some(venv_py) = resolve_repo_file(".venv/Scripts/python.exe") {
+        return venv_py.to_string_lossy().into_owned();
+    }
+    #[cfg(not(windows))]
+    if let Some(venv_py) = resolve_repo_file(".venv/bin/python") {
+        return venv_py.to_string_lossy().into_owned();
+    }
+    "python".to_string()
+}
+
+pub fn resolve_default_worker() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("CHEHRA_WORKER") {
+        let p = PathBuf::from(path);
+        if p.is_file() {
+            return Some(p);
+        }
+        return None;
+    }
+    resolve_repo_file("workers/python/worker.py")
+}
+
 impl Worker {
     pub fn spawn(python: &str, script: &Path, home: Option<&Path>) -> Result<Self, String> {
         let token = random_hex(32)?;
@@ -52,16 +99,11 @@ impl Worker {
         Ok(worker)
     }
 
-    /// Development lookup only: packaging a worker with the app arrives in a later stage.
+    /// Resolves local .venv Python and worker.py (or CHEHRA_PYTHON / CHEHRA_WORKER overrides).
     pub fn spawn_default() -> Result<Self, String> {
-        let python = std::env::var("CHEHRA_PYTHON").unwrap_or_else(|_| "python".to_string());
-        let script = match std::env::var_os("CHEHRA_WORKER") {
-            Some(path) => PathBuf::from(path),
-            None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../workers/python/worker.py"),
-        };
-        if !script.is_file() {
-            return Err("project worker not found; set CHEHRA_WORKER".to_string());
-        }
+        let python = resolve_default_python();
+        let script = resolve_default_worker()
+            .ok_or_else(|| "project worker not found; set CHEHRA_WORKER".to_string())?;
         Self::spawn(&python, &script, None)
     }
 
@@ -204,5 +246,13 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.contains("could not start"));
+    }
+
+    #[test]
+    fn default_worker_and_python_resolve() {
+        let py = resolve_default_python();
+        assert!(!py.is_empty());
+        let w = resolve_default_worker().expect("workers/python/worker.py must resolve");
+        assert!(w.is_file());
     }
 }

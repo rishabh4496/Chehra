@@ -317,7 +317,9 @@ export function App() {
       case "viewport":
         return <Viewport3DView {...sharedProps} />;
       case "timeline":
-        return sampleOnly("timeline media", <TimelineView {...sharedProps} />);
+        return projects.project
+          ? <TimelineView {...sharedProps} />
+          : sampleOnly("timeline media", <TimelineView {...sharedProps} />);
       case "masks":
         return projects.project
           ? <MasksView {...sharedProps} />
@@ -325,7 +327,9 @@ export function App() {
       case "models":
         return <ModelManagerView {...sharedProps} />;
       case "jobs":
-        return sampleOnly("jobs", <JobsView onAnnounce={setAnnouncement} />);
+        return projects.project
+          ? <JobsView onAnnounce={setAnnouncement} live={true} />
+          : sampleOnly("jobs", <JobsView onAnnounce={setAnnouncement} />);
       case "diagnostics":
         return <DiagnosticsView {...sharedProps} />;
       case "export":

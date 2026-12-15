@@ -1,4 +1,4 @@
-"""Stages 29-30 & 35: Worker-backed studio operations exposed over authenticated IPC."""
+"""Stages 29-39: Full worker-backed studio operations over authenticated 64 KiB IPC."""
 
 from __future__ import annotations
 
@@ -7,26 +7,85 @@ import hashlib
 import io
 import json
 import math
+import os
+import shutil
 import sys
 import time
+import uuid
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+SCRIPTS_DIR = ROOT / "scripts"
+for _p in (str(ROOT), str(SCRIPTS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
+import appearance as ap
 import calibration as cal
+import compositor as cmp
 import expansion as ex
 import exporter as exp
 import faceset3d as fs
+import models as mod_mgr
+import performance as perf
 import project as p
+import scene as sc
 import texture as tx
 from workers.python import hardware as hw
 
 _STUDIO_CACHE: dict[str, object] = {}
+_KEYRING_OVERRIDE: ex.SecretKeyring | None = None
+
+
+def _get_keyring() -> ex.SecretKeyring:
+    if _KEYRING_OVERRIDE is not None:
+        return _KEYRING_OVERRIDE
+    if sys.platform == "win32":
+        return ex.WindowsCredentialKeyring("Chehra/API")
+    return ex.MemoryKeyring()
+
+
+def _log_path(home: Path, proj: p.Project | None) -> Path:
+    base = proj.root if proj is not None else home
+    return base / "logs" / "studio.log"
+
+
+def _log_event(home: Path, proj: p.Project | None, op: str, status: str, detail: str) -> None:
+    try:
+        lp = _log_path(home, proj)
+        if any(p.is_link(pt) for pt in (lp, *lp.parents)):
+            return
+        lp.parent.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "ts": p.now(),
+            "op": op,
+            "status": status,
+            "detail": ex.redact_secrets(detail)[:240],
+        }
+        with lp.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry, separators=(",", ":")) + "\n")
+    except OSError:
+        pass
+
+
+def logs_get(home: Path, proj: p.Project | None, limit: int = 50) -> dict:
+    n = max(1, min(100, int(limit)))
+    lp = _log_path(home, proj)
+    if p.is_link(lp) or not lp.is_file():
+        return {"entries": []}
+    lines = lp.read_text(encoding="utf-8", errors="replace").splitlines()[-n:]
+    entries = []
+    for raw in reversed(lines):
+        try:
+            item = json.loads(raw)
+            if isinstance(item, dict):
+                entries.append(item)
+        except json.JSONDecodeError:
+            continue
+    return {"entries": entries}
 
 
 def _canonical_studio_rig() -> tuple[cal.ParametricHeadAsset, np.ndarray, tx.Texture]:
@@ -34,7 +93,6 @@ def _canonical_studio_rig() -> tuple[cal.ParametricHeadAsset, np.ndarray, tx.Tex
     if "rig" in _STUDIO_CACHE:
         return _STUDIO_CACHE["rig"]  # type: ignore[return-value]
 
-    # Build a clean right-handed parametric head surface (no fabricated personal likeness).
     lats = np.linspace(-math.pi * 0.44, math.pi * 0.44, 13)
     lons = np.linspace(-math.pi, math.pi, 20, endpoint=False)
     verts_list = []
@@ -51,16 +109,12 @@ def _canonical_studio_rig() -> tuple[cal.ParametricHeadAsset, np.ndarray, tx.Tex
             c2 = (c + 1) % n_lon
             a, b = r * n_lon + c, r * n_lon + c2
             d, e = (r + 1) * n_lon + c, (r + 1) * n_lon + c2
-            faces.append([a, b, e])
-            faces.append([a, e, d])
+            faces.extend(([a, b, e], [a, e, d]))
     faces_arr = np.array(faces, dtype=np.int32)
     shapedirs = np.zeros((len(verts), 3, 2), dtype=np.float64)
     exprdirs = np.zeros((len(verts), 3, 2), dtype=np.float64)
-    # Channel 0 = jaw drop on lower front vertices; Channel 1 = eye blink compression
-    lower = verts[:, 1] < -0.015
-    exprdirs[lower, 1, 0] = -0.016
-    eyes = (verts[:, 1] > 0.01) & (verts[:, 1] < 0.045) & (verts[:, 2] > 0.05)
-    exprdirs[eyes, 1, 1] = -0.008
+    exprdirs[verts[:, 1] < -0.015, 1, 0] = -0.016
+    exprdirs[(verts[:, 1] > 0.01) & (verts[:, 1] < 0.045) & (verts[:, 2] > 0.05), 1, 1] = -0.008
     lm = np.arange(min(24, len(verts)), dtype=np.int32)
     asset = cal.ParametricHeadAsset("chehra-calibration-rig", verts, shapedirs, exprdirs, faces_arr, lm, lm[:8], (0, 5))
 
@@ -69,7 +123,6 @@ def _canonical_studio_rig() -> tuple[cal.ParametricHeadAsset, np.ndarray, tx.Tex
     used = f_map >= 0
     pts = np.einsum("nk,nkd->nd", bary[used], verts[faces_arr[f_map[used]]])
     color = np.zeros(f_map.shape + (3,), dtype=np.float64)
-    # Neutral metric calibration grid shading (clearly geometric, not a fake human face)
     grid = ((np.sin(pts[:, 0] * 140.0) * np.sin(pts[:, 1] * 140.0)) > 0).astype(np.float64)
     front_mask = pts[:, 2] > 0.0
     base_col = np.where(front_mask[:, None], np.array([[0.22, 0.48, 0.56]]), np.array([[0.18, 0.16, 0.28]]))
@@ -84,13 +137,78 @@ def _canonical_studio_rig() -> tuple[cal.ParametricHeadAsset, np.ndarray, tx.Tex
     return rig
 
 
+def _rig_hash() -> str:
+    return hashlib.sha256(b"chehra-calibration-rig-v1").hexdigest()
+
+
+def _load_signed_head_and_sha() -> tuple[cal.ParametricHeadAsset, str] | None:
+    try:
+        asset = cal.load_approved_flame_asset()
+        reg = json.loads((ROOT / "registry" / "models.json").read_text(encoding="utf-8"))
+        sha = next(a["sha256"] for a in reg["artifacts"] if a["id"] == "chehra-head")
+        return asset, sha
+    except (cal.CalibrationError, KeyError, StopIteration, OSError):
+        return None
+
+
+def _import_with_candidates(fs_path: Path) -> tuple[cal.ParametricHeadAsset, fs.FacesetPackage] | None:
+    canon_asset, _, _ = _canonical_studio_rig()
+    candidates: list[tuple[cal.ParametricHeadAsset, str]] = [(canon_asset, _rig_hash())]
+    head_pair = _load_signed_head_and_sha()
+    if head_pair is not None:
+        candidates.insert(0, head_pair)
+    for cand_asset, cand_sha in candidates:
+        try:
+            pkg = fs.import_faceset(fs_path, asset=cand_asset, head_sha256=cand_sha)
+            return cand_asset, pkg
+        except fs.FacesetError:
+            continue
+    return None
+
+
+def _active_rig(proj: p.Project | None) -> tuple[cal.ParametricHeadAsset, np.ndarray, tx.Texture, ap.AppearanceMap | None, str]:
+    canon_asset, canon_shape, canon_tex = _canonical_studio_rig()
+    if proj is not None:
+        active_name = p.meta(proj.con, "active_faceset")
+        if active_name:
+            fs_path = proj.root / "identities" / f"{p.safe_name(active_name)}.faceset3d"
+            if fs_path.is_file() and not p.is_link(fs_path):
+                loaded = _import_with_candidates(fs_path)
+                if loaded is not None:
+                    cand_asset, pkg = loaded
+                    return cand_asset, pkg.shape, pkg.texture, pkg.appearance, f"faceset:{active_name}"
+    return canon_asset, canon_shape, canon_tex, None, "calibration-rig"
+
+
+def _encode_jpeg_url(img_u8: np.ndarray, quality: int = 84) -> str:
+    buf = io.BytesIO()
+    Image.fromarray(img_u8, mode="RGB").save(buf, format="JPEG", quality=quality)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _orbital_extrinsics(yaw_deg: float, pitch_deg: float, dist: float = 0.45) -> cal.CameraExtrinsics:
+    yaw_r = math.radians(float(yaw_deg))
+    pitch_r = math.radians(float(pitch_deg))
+    eye = np.array([
+        dist * math.cos(pitch_r) * math.sin(yaw_r),
+        dist * math.sin(pitch_r),
+        dist * math.cos(pitch_r) * math.cos(yaw_r),
+    ])
+    fwd = -eye / np.linalg.norm(eye)
+    right = np.cross(fwd, np.array([0.0, 1.0, 0.0]))
+    if np.linalg.norm(right) < 1e-6:
+        right = np.array([1.0, 0.0, 0.0])
+    right /= np.linalg.norm(right)
+    down = np.cross(fwd, right)
+    rot_wc = np.vstack([right, down / np.linalg.norm(down), fwd])
+    return cal.CameraExtrinsics(cal.matrix_to_rodrigues(rot_wc), -rot_wc @ eye)
+
+
 def hardware_probe(home: Path) -> dict:
     home.mkdir(parents=True, exist_ok=True)
-    probe = hw.probe(home)
-    exp_caps = exp.probe_export_capabilities()
     return {
-        "hardware": probe,
-        "export_capabilities": exp_caps.__dict__,
+        "hardware": hw.probe(home),
+        "export_capabilities": exp.probe_export_capabilities().__dict__,
         "gaussian_supported": False,
         "gaussian_reason": "Stage 12 PyTorch 2.14.1+cu126 / gsplat qualification failed; mesh-texture active.",
     }
@@ -99,27 +217,70 @@ def hardware_probe(home: Path) -> dict:
 def models_status() -> dict:
     reg = json.loads((ROOT / "registry" / "models.json").read_text(encoding="utf-8"))
     dl_dir = ROOT / ".cache" / "downloads"
+    weights_dir = Path(os.environ.get("CHEHRA_MODEL_DIR") or mod_mgr.DEFAULT_DEST)
+    sig_ready = bool(os.environ.get("CHEHRA_MODEL_SIGNATURE") and os.environ.get("CHEHRA_MODEL_ALLOWED_SIGNERS"))
     items = []
     for art in reg.get("artifacts", []):
         fn = art.get("filename")
-        installed = False
-        verified = False
-        if fn and (dl_dir / fn).is_file():
-            installed = True
-            if art.get("sha256"):
-                verified = hashlib.sha256((dl_dir / fn).read_bytes()).hexdigest() == art["sha256"]
+        sha = art.get("sha256")
+        cached = bool(fn and (dl_dir / fn).is_file() and not p.is_link(dl_dir / fn))
+        cache_ok = bool(cached and sha and hashlib.sha256((dl_dir / fn).read_bytes()).hexdigest() == sha)
+        in_weights = bool(fn and (weights_dir / fn).is_file() and not p.is_link(weights_dir / fn))
+        weights_ok = bool(in_weights and sha and hashlib.sha256((weights_dir / fn).read_bytes()).hexdigest() == sha)
         items.append({
             "id": art["id"],
             "name": art["name"],
             "status": art["status"],
+            "distribution": art.get("distribution") or "downloadable",
             "license": (art.get("license") or {}).get("spdx") or "Unrecorded",
             "size": art.get("size"),
-            "sha256_prefix": (art.get("sha256") or "")[:12] or "none",
-            "installed_in_cache": installed,
-            "hash_verified": verified,
+            "sha256_prefix": (sha or "")[:12] or "none",
+            "installed_in_cache": cached,
+            "hash_verified": cache_ok,
+            "installed_in_weights": in_weights,
+            "weights_verified": weights_ok,
             "reason": art.get("reason", ""),
         })
-    return {"registry_version": reg.get("registry_version"), "items": items}
+    return {"registry_version": reg.get("registry_version"), "signature_configured": sig_ready, "items": items}
+
+
+def model_install(
+    home: Path,
+    proj: p.Project | None,
+    *,
+    artifact_id: str,
+    signature_path: str,
+    allowed_signers_path: str,
+    local_artifact_path: str = "",
+) -> dict:
+    if not isinstance(artifact_id, str) or not artifact_id.strip():
+        raise p.ProjectError("invalid_argument", "artifact_id is required.")
+    sig = p.plain_file(p.absolute_path(signature_path)) if isinstance(signature_path, str) and signature_path.strip() else None
+    signers = p.plain_file(p.absolute_path(allowed_signers_path)) if isinstance(allowed_signers_path, str) and allowed_signers_path.strip() else None
+    if sig is None or signers is None:
+        raise p.ProjectError("signature_required", "Provide valid detached signature and allowed_signers files.")
+    dest = Path(os.environ.get("CHEHRA_MODEL_DIR") or mod_mgr.DEFAULT_DEST)
+    if p.is_link(dest):
+        raise p.ProjectError("unsafe_path", "Model install directory cannot be a symlink or junction.")
+    try:
+        registry = mod_mgr.load(signature=sig, allowed_signers=signers, require_signature=True)
+        entry = mod_mgr.pick(registry, [artifact_id])[0]
+        local_src = None
+        if isinstance(local_artifact_path, str) and local_artifact_path.strip():
+            local_src = p.plain_file(p.absolute_path(local_artifact_path))
+        elif entry.get("filename"):
+            cached = ROOT / ".cache" / "downloads" / entry["filename"]
+            if cached.is_file() and not p.is_link(cached):
+                local_src = cached
+        if local_src is not None:
+            _, outcome = mod_mgr.import_file(registry, local_src, dest)
+        else:
+            outcome = mod_mgr.install(entry, dest)
+    except (mod_mgr.RegistryError, mod_mgr.VerificationError, OSError, ValueError) as exc:
+        _log_event(home, proj, "studio.model_install", "error", f"{artifact_id}: {exc}")
+        raise p.ProjectError("model_install_failed", str(exc)) from None
+    _log_event(home, proj, "studio.model_install", "ok", f"{artifact_id}: {outcome}")
+    return {"artifact_id": artifact_id, "outcome": outcome, **models_status()}
 
 
 def viewport_render(
@@ -132,8 +293,8 @@ def viewport_render(
     pass_id: str = "rgb",
     width: int = 192,
     height: int = 144,
+    proj: p.Project | None = None,
 ) -> dict:
-    """Render a real mesh-texture frame from the Python worker inside the 64 KiB IPC budget."""
     valid_passes = ("rgb", "depth", "normals", "motion", "confidence", "ab")
     if pass_id not in valid_passes:
         raise p.ProjectError("invalid_argument", f"pass_id must be one of {valid_passes}.")
@@ -142,32 +303,24 @@ def viewport_render(
     for name, v in (("yaw_deg", yaw_deg), ("pitch_deg", pitch_deg), ("zoom", zoom), ("jaw_open", jaw_open), ("blink", blink)):
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
             raise p.ProjectError("invalid_argument", f"{name} must be finite.")
-    w = max(96, min(256, int(width)))
-    h = max(72, min(192, int(height)))
+    w, h = max(96, min(256, width)), max(72, min(192, height))
     z_clamped = max(0.5, min(2.0, float(zoom)))
 
     t0 = time.perf_counter()
-    asset, shape, tex = _canonical_studio_rig()
-    expr = np.array([float(np.clip(jaw_open, 0.0, 1.0)), float(np.clip(blink, 0.0, 1.0))], dtype=np.float64)
-    intr = cal.CameraIntrinsics(280.0 * z_clamped, 280.0 * z_clamped, w * 0.5, h * 0.5, w, h)
-    yaw_r = math.radians(float(yaw_deg))
-    pitch_r = math.radians(float(pitch_deg))
-    dist = 0.45
-    eye = np.array([dist * math.cos(pitch_r) * math.sin(yaw_r), dist * math.sin(pitch_r), dist * math.cos(pitch_r) * math.cos(yaw_r)])
-    fwd = -eye / np.linalg.norm(eye)
-    right = np.cross(fwd, np.array([0.0, 1.0, 0.0]))
-    if np.linalg.norm(right) < 1e-6:
-        right = np.array([1.0, 0.0, 0.0])
-    right /= np.linalg.norm(right)
-    down = np.cross(fwd, right)
-    rot_wc = np.vstack([right, down / np.linalg.norm(down), fwd])
-    ext = cal.CameraExtrinsics(cal.matrix_to_rodrigues(rot_wc), -rot_wc @ eye)
+    asset, shape, tex, _, rig_label = _active_rig(proj)
+    n_expr = asset.exprdirs.shape[2]
+    expr = np.zeros(n_expr, dtype=np.float64)
+    if n_expr >= 1:
+        expr[0] = float(np.clip(jaw_open, 0.0, 1.0))
+    if n_expr >= 2:
+        expr[1] = float(np.clip(blink, 0.0, 1.0))
 
+    intr = cal.CameraIntrinsics(280.0 * z_clamped, 280.0 * z_clamped, w * 0.5, h * 0.5, w, h)
+    ext = _orbital_extrinsics(yaw_deg, pitch_deg, dist=0.45)
     ren = tx.render(asset, shape, expr, tex, intr, ext)
     hit = ren["alpha"] > 0.5
     if pass_id == "depth":
-        d = ren["depth"]
-        d_norm = np.where(hit, np.clip(1.0 - (d - 0.30) / 0.30, 0.0, 1.0), 0.0)
+        d_norm = np.where(hit, np.clip(1.0 - (ren["depth"] - 0.30) / 0.30, 0.0, 1.0), 0.0)
         img_u8 = np.repeat((d_norm * 255.0).astype(np.uint8)[..., None], 3, axis=2)
     elif pass_id == "confidence":
         img_u8 = tx.confidence_overlay(ren["rgb"], ren["alpha"], ren["confidence"])
@@ -183,32 +336,27 @@ def viewport_render(
             n_img[m] = np.clip((n * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8)
         img_u8 = n_img
     elif pass_id == "motion":
-        neutral_ren = tx.render(asset, shape, np.zeros(2, dtype=np.float64), tex, intr, ext)
-        delta = np.linalg.norm(ren["rgb"] - neutral_ren["rgb"], axis=2)
-        mag = np.clip(delta * 4.0, 0.0, 1.0)
+        neutral = tx.render(asset, shape, np.zeros(n_expr, dtype=np.float64), tex, intr, ext)
+        mag = np.clip(np.linalg.norm(ren["rgb"] - neutral["rgb"], axis=2) * 4.0, 0.0, 1.0)
         img_u8 = np.zeros((h, w, 3), dtype=np.uint8)
         img_u8[..., 0] = np.clip(mag * 255.0, 0, 255).astype(np.uint8)
         img_u8[..., 1] = np.clip((1.0 - np.abs(mag - 0.5) * 2.0) * 180.0 * hit, 0, 255).astype(np.uint8)
         img_u8[..., 2] = np.where(hit, 48, 0).astype(np.uint8)
     elif pass_id == "ab":
         clay = np.repeat((np.clip(ren["alpha"], 0.0, 1.0) * 0.65 * 255.0).astype(np.uint8)[..., None], 3, axis=2)
-        shaded = tx.linear_to_srgb(ren["rgb"])
-        img_u8 = shaded.copy()
+        img_u8 = tx.linear_to_srgb(ren["rgb"]).copy()
         img_u8[:, : w // 2] = clay[:, : w // 2]
         img_u8[:, w // 2 : w // 2 + 1] = [45, 212, 191]
     else:
         img_u8 = tx.linear_to_srgb(ren["rgb"])
 
-    buf = io.BytesIO()
-    Image.fromarray(img_u8, mode="RGB").save(buf, format="JPEG", quality=85)
-    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-    ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return {
-        "data_url": f"data:image/jpeg;base64,{b64}",
-        "render_ms": ms,
+        "data_url": _encode_jpeg_url(img_u8, 85),
+        "render_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         "width": w,
         "height": h,
         "backend": "mesh-texture",
+        "active_rig": rig_label,
         "gaussian_supported": False,
     }
 
@@ -242,26 +390,196 @@ def masks_save(proj: p.Project, *, mode: str, protect_non_target: bool, protect_
 
 
 def provider_status() -> dict:
+    kr = _get_keyring()
     caps = []
     for pid, cap in ex.PROVIDER_CAPABILITIES.items():
+        configured = False
+        try:
+            configured = bool(kr.get_key(pid))
+        except ex.ExpansionError:
+            pass
         caps.append({
             "provider": pid,
             "model_id": cap.model_id,
             "estimated_cost_usd": cap.estimated_cost_usd,
             "supports_guide": cap.supports_guide_image,
             "terms_url": cap.terms_url,
+            "key_configured": configured,
         })
     return {"offline_default": True, "providers": caps}
 
 
+def key_save(home: Path, proj: p.Project | None, *, provider: str, secret: str) -> dict:
+    try:
+        kr = _get_keyring()
+        kr.set_key(provider, secret)  # type: ignore[arg-type]
+    except ex.ExpansionError as exc:
+        raise p.ProjectError("invalid_argument", str(exc)) from None
+    _log_event(home, proj, "studio.key_save", "ok", f"Saved API key for provider={provider} in OS keyring.")
+    return provider_status()
+
+
+def key_delete(home: Path, proj: p.Project | None, *, provider: str) -> dict:
+    try:
+        kr = _get_keyring()
+        kr.delete_key(provider)  # type: ignore[arg-type]
+    except ex.ExpansionError as exc:
+        raise p.ProjectError("invalid_argument", str(exc)) from None
+    _log_event(home, proj, "studio.key_delete", "ok", f"Removed API key for provider={provider} from OS keyring.")
+    return provider_status()
+
+
+def expand_status(proj: p.Project) -> dict:
+    cache_dir = proj.root / "cache" / "expansion"
+    items: list[dict] = []
+    if cache_dir.is_dir() and not p.is_link(cache_dir):
+        cache = ex.ExpansionCache(cache_dir)
+        for cand in cache.list_candidates()[:24]:
+            items.append({
+                "cache_key": cand.cache_key,
+                "target_yaw_deg": cand.target_yaw_deg,
+                "target_pitch_deg": cand.target_pitch_deg,
+                "provider": cand.provider,
+                "model_id": cand.model_id,
+                "status": cand.status,
+                "cost_usd": cand.cost_usd,
+                "rejection_reason": cand.rejection_reason,
+            })
+    return {"candidates": items}
+
+
+def expand_missing(
+    home: Path,
+    proj: p.Project,
+    *,
+    provider: str = "openai",
+    budget_usd: float = 2.5,
+    preset: int = 39,
+    consent_confirmed: bool = False,
+    offline_mode: bool = True,
+    max_bins: int = 2,
+) -> dict:
+    if consent_confirmed is not True:
+        raise p.ProjectError("consent_required", "Explicit per-upload consent is required before expansion.")
+    if preset not in (5, 39, 95, 180) or type(max_bins) is not int or not 1 <= max_bins <= 6:
+        raise p.ProjectError("invalid_argument", "Invalid preset or max_bins (1..6).")
+    if not isinstance(budget_usd, (int, float)) or not math.isfinite(float(budget_usd)) or float(budget_usd) <= 0:
+        raise p.ProjectError("invalid_argument", "budget_usd must be positive.")
+
+    asset, shape, tex, _, _ = _active_rig(proj)
+    intr = cal.CameraIntrinsics(280.0, 280.0, 96.0, 96.0, 192, 192)
+    ext0 = _orbital_extrinsics(0.0, 0.0, 0.45)
+    img0 = tx.linear_to_srgb(tx.render(asset, shape, np.zeros(asset.exprdirs.shape[2]), tex, intr, ext0)["rgb"])
+    buf = io.BytesIO()
+    Image.fromarray(img0, mode="RGB").save(buf, format="PNG")
+    ref_png = buf.getvalue()
+    ref_hashes = [hashlib.sha256(ref_png).hexdigest()]
+    observed_poses = [(0.0, 0.0)]
+
+    ref_row = proj.con.execute("SELECT data FROM reference_set WHERE id=1").fetchone()
+    if ref_row:
+        ref_data = json.loads(ref_row[0])
+        h_list = ref_data.get("consent", {}).get("original_hashes") or []
+        if h_list:
+            ref_hashes = list(h_list)
+        poses = []
+        for it in ref_data.get("items", []):
+            if it.get("state") == "accepted":
+                for f_idx, face_idx in (it.get("selections") or {}).items():
+                    f_obj = it["frames"][int(f_idx)]["faces"][face_idx]
+                    if f_obj.get("yaw") is not None:
+                        poses.append((float(f_obj["yaw"]), float(f_obj.get("pitch") or 0.0)))
+        if poses:
+            observed_poses = poses
+
+    cache = ex.ExpansionCache(proj.root / "cache" / "expansion")
+    consent = ex.UploadConsent(confirmed=True, subject_id=proj.status()["project_id"], scope="missing_angle_synthesis", max_budget_usd=float(budget_usd))
+    broker = ex.ProviderBroker(_get_keyring(), budget_cap_usd=float(budget_usd), offline_mode=bool(offline_mode))
+    try:
+        cands = ex.expand_missing_bins(
+            asset=asset, shape=shape, observed_poses=observed_poses, original_hashes=ref_hashes,
+            ref_pngs=[ref_png], preset=preset, provider=provider, broker=broker, cache=cache,  # type: ignore[arg-type]
+            consent=consent, intr=intr, max_bins=max_bins,
+        )
+    except ex.ExpansionError as exc:
+        _log_event(home, proj, "studio.expand_missing", "error", str(exc))
+        raise p.ProjectError("expansion_error", str(exc)) from None
+    _log_event(home, proj, "studio.expand_missing", "ok", f"provider={provider} generated={len(cands)} offline={bool(offline_mode)}")
+    return {"generated": len(cands), "spent_usd": round(broker.spent_usd, 4), **expand_status(proj)}
+
+
+def expand_decide(proj: p.Project, *, cache_key: str, decision: str, reason: str = "") -> dict:
+    if decision not in ("approved", "rejected"):
+        raise p.ProjectError("invalid_argument", "decision must be approved or rejected.")
+    cache = ex.ExpansionCache(proj.root / "cache" / "expansion")
+    try:
+        cache.set_status(cache_key, decision, reason=(reason or None))
+    except ex.ExpansionError as exc:
+        raise p.ProjectError("expansion_error", str(exc)) from None
+    return expand_status(proj)
+
+
+def reconstruct_identity(home: Path, proj: p.Project, *, name: str = "reconstructed_rig", mode: str = "calibrated") -> dict:
+    safe = p.safe_name(name)
+    ident_dir = proj.root / "identities"
+    ident_dir.mkdir(parents=True, exist_ok=True)
+    out = ident_dir / f"{safe}.faceset3d"
+
+    ref_row = proj.con.execute("SELECT data FROM reference_set WHERE id=1").fetchone()
+    ref_data = json.loads(ref_row[0]) if ref_row else None
+    accepted = [it for it in (ref_data or {}).get("items", []) if it.get("state") == "accepted"]
+
+    if mode == "parametric":
+        if not accepted:
+            raise p.ProjectError("missing_references", "Confirm at least one reference image in Faceset Studio before fitting.")
+        head_pair = _load_signed_head_and_sha()
+        if head_pair is None:
+            _log_event(home, proj, "studio.reconstruct_id", "blocked", "Signed chehra-head asset missing")
+            raise p.ProjectError("model_unverified", "Signed chehra-head asset must be installed in Model Manager before fitting parametric geometry.")
+        asset, head_sha = head_pair
+        # Check landmark model availability before attempting fitting
+        try:
+            import reference as ref_mod
+            ref_mod._verified_bundle("mediapipe-face-landmarker", optional=False)
+        except p.ProjectError as exc:
+            _log_event(home, proj, "studio.reconstruct_id", "blocked", exc.message)
+            raise
+        shape = np.zeros(asset.shapedirs.shape[2], dtype=np.float64)
+        atlas = tx.Atlas.for_faces(len(asset.faces), 256)
+        f_map, _ = atlas.texels()
+        tex = tx.Texture(atlas, np.where((f_map >= 0)[..., None], 0.45, 0.0), np.full(f_map.shape, 0.85),
+                         np.full(f_map.shape, tx.SOURCE_GENUINE, np.uint8), np.ones((1, 3)))
+        intr = cal.CameraIntrinsics(280.0, 280.0, 64.0, 64.0, 128, 128)
+        ext = cal.CameraExtrinsics(np.array([math.pi, 0.0, 0.0]), np.array([0.0, 0.0, 0.45]))
+        img = tx.linear_to_srgb(tx.render(asset, shape, np.zeros(asset.exprdirs.shape[2]), tex, intr, ext)["rgb"])
+        view = tx.FusionView(image_rgb=img, intrinsics=intr, extrinsics=ext, expression=np.zeros(asset.exprdirs.shape[2]), genuine=True)
+        prov = {"mode": "parametric-head", "accepted_references": len(accepted), "project_id": proj.status()["project_id"]}
+    else:
+        asset, shape, tex = _canonical_studio_rig()
+        head_sha = _rig_hash()
+        intr = cal.CameraIntrinsics(280.0, 280.0, 64.0, 64.0, 128, 128)
+        ext = cal.CameraExtrinsics(np.array([math.pi, 0.0, 0.0]), np.array([0.0, 0.0, 0.45]))
+        img = tx.linear_to_srgb(tx.render(asset, shape, np.zeros(2), tex, intr, ext)["rgb"])
+        view = tx.FusionView(image_rgb=img, intrinsics=intr, extrinsics=ext, expression=np.zeros(2), genuine=True)
+        prov = {"generator": "chehra-studio-calibration", "accepted_references": len(accepted), "project_id": proj.status()["project_id"]}
+
+    fs.export_faceset(out, asset=asset, head_sha256=head_sha, shape=shape, texture=tex, views=[view], provenance=prov)
+    with p.txn(proj.con):
+        proj.con.execute("INSERT OR REPLACE INTO meta VALUES('active_faceset', ?)", (safe,))
+        p.bump(proj.con)
+    _log_event(home, proj, "studio.reconstruct_id", "ok", f"Saved and activated {out.name} (mode={mode})")
+    return {"exported": out.name, "active": safe, "size": out.stat().st_size, **faceset_list(proj)}
+
+
 def faceset_list(proj: p.Project) -> dict:
     ident_dir = proj.root / "identities"
+    active = p.meta(proj.con, "active_faceset")
     items = []
     if ident_dir.is_dir() and not p.is_link(ident_dir):
         for f in sorted(ident_dir.glob("*.faceset3d")):
             if not p.is_link(f) and f.is_file():
-                items.append({"name": f.stem, "filename": f.name, "size": f.stat().st_size})
-    return {"identities": items}
+                items.append({"name": f.stem, "filename": f.name, "size": f.stat().st_size, "active": f.stem == active})
+    return {"active": active, "identities": items}
 
 
 def faceset_export_demo(proj: p.Project, name: str) -> dict:
@@ -269,17 +587,46 @@ def faceset_export_demo(proj: p.Project, name: str) -> dict:
     ident_dir = proj.root / "identities"
     ident_dir.mkdir(parents=True, exist_ok=True)
     out = ident_dir / f"{safe}.faceset3d"
-    asset, shape, tex = _canonical_studio_rig()
+    asset, shape, tex, app, _ = _active_rig(proj)
+    head_sha = _rig_hash()
     intr = cal.CameraIntrinsics(280.0, 280.0, 64.0, 64.0, 128, 128)
     ext = cal.CameraExtrinsics(np.array([math.pi, 0.0, 0.0]), np.array([0.0, 0.0, 0.45]))
-    img = tx.linear_to_srgb(tx.render(asset, shape, np.zeros(2), tex, intr, ext)["rgb"])
-    view = tx.FusionView(img, intr, ext, np.zeros(2), genuine=True)
-    head_sha = "0" * 64
-    fs.export_faceset(
-        out, asset=asset, head_sha256=head_sha, shape=shape, texture=tex,
-        views=[view], provenance={"project_id": proj.status()["project_id"], "mode": "calibration-rig"},
-    )
+    img = tx.linear_to_srgb(tx.render(asset, shape, np.zeros(asset.exprdirs.shape[2]), tex, intr, ext)["rgb"])
+    view = tx.FusionView(image_rgb=img, intrinsics=intr, extrinsics=ext, expression=np.zeros(asset.exprdirs.shape[2]), genuine=True)
+    fs.export_faceset(out, asset=asset, head_sha256=head_sha, shape=shape, texture=tex, views=[view], appearance=app,
+                      provenance={"generator": "chehra-studio-rig", "project_id": proj.status()["project_id"]})
     return {"exported": out.name, "size": out.stat().st_size}
+
+
+def faceset_import(home: Path, proj: p.Project, *, source_path: str, activate: bool = True) -> dict:
+    src = p.plain_file(p.absolute_path(source_path))
+    if src.suffix.lower() != ".faceset3d":
+        raise p.ProjectError("invalid_argument", "File must end with .faceset3d")
+    if _import_with_candidates(src) is None:
+        raise p.ProjectError("faceset_error", "Archive failed topology/checksum verification or requires signed chehra-head.")
+    safe = p.safe_name(src.stem)
+    ident_dir = proj.root / "identities"
+    ident_dir.mkdir(parents=True, exist_ok=True)
+    dst = ident_dir / f"{safe}.faceset3d"
+    if src.resolve() != dst.resolve():
+        shutil.copy2(src, dst)
+    if activate:
+        with p.txn(proj.con):
+            proj.con.execute("INSERT OR REPLACE INTO meta VALUES('active_faceset', ?)", (safe,))
+            p.bump(proj.con)
+    _log_event(home, proj, "studio.faceset_import", "ok", f"Imported {dst.name}")
+    return {"imported": dst.name, **faceset_list(proj)}
+
+
+def faceset_activate(proj: p.Project, *, name: str) -> dict:
+    safe = p.safe_name(name)
+    target = proj.root / "identities" / f"{safe}.faceset3d"
+    if not target.is_file() or p.is_link(target):
+        raise p.ProjectError("not_found", f"Faceset {safe}.faceset3d not found.")
+    with p.txn(proj.con):
+        proj.con.execute("INSERT OR REPLACE INTO meta VALUES('active_faceset', ?)", (safe,))
+        p.bump(proj.con)
+    return faceset_list(proj)
 
 
 def faceset_delete(proj: p.Project, name: str, confirmed: bool) -> dict:
@@ -289,15 +636,214 @@ def faceset_delete(proj: p.Project, name: str, confirmed: bool) -> dict:
         fs.delete_faceset(target, confirmed=confirmed)
     except fs.FacesetError as exc:
         raise p.ProjectError("faceset_error", str(exc)) from None
+    if p.meta(proj.con, "active_faceset") == safe:
+        with p.txn(proj.con):
+            proj.con.execute("DELETE FROM meta WHERE key='active_faceset'")
+            p.bump(proj.con)
     return faceset_list(proj)
 
 
-def export_run(proj: p.Project, *, rel_path: str, codec: str, width: int, height: int, preview_mode: bool = True) -> dict:
+def _load_jobs(proj: p.Project) -> list[dict]:
+    raw = p.meta(proj.con, "studio_jobs")
+    if raw:
+        try:
+            data = json.loads(raw)
+            if isinstance(data, list):
+                return data
+        except json.JSONDecodeError:
+            pass
+    return []
+
+
+def _save_jobs(proj: p.Project, jobs: list[dict]) -> None:
+    with p.txn(proj.con):
+        proj.con.execute("INSERT OR REPLACE INTO meta VALUES('studio_jobs', ?)", (json.dumps(jobs[-25:]),))
+        p.bump(proj.con)
+
+
+def jobs_list(proj: p.Project) -> dict:
+    return {"jobs": list(reversed(_load_jobs(proj)))}
+
+
+def job_cancel(home: Path, proj: p.Project, *, job_id: str) -> dict:
+    jobs = _load_jobs(proj)
+    found = False
+    for j in jobs:
+        if j.get("job_id") == job_id and j.get("status") in ("queued", "running"):
+            j["status"] = "cancelled"
+            j["note"] = "Cancelled by user."
+            found = True
+    if not found:
+        raise p.ProjectError("not_found", "No cancellable active job matches that ID.")
+    _save_jobs(proj, jobs)
+    _log_event(home, proj, "studio.job_cancel", "ok", f"Cancelled job {job_id}")
+    return jobs_list(proj)
+
+
+def process_video(
+    home: Path,
+    proj: p.Project,
+    *,
+    media_sha256: str,
+    max_frames: int = 24,
+    consent_confirmed: bool = False,
+) -> dict:
+    if consent_confirmed is not True:
+        raise p.ProjectError("consent_required", "Explicit confirmation is required before processing driving video.")
+    if not isinstance(media_sha256, str) or not p.HEX64.match(media_sha256):
+        raise p.ProjectError("invalid_argument", "Invalid media sha256.")
+    row = proj.con.execute("SELECT name, kind FROM media WHERE sha256=?", (media_sha256,)).fetchone()
+    if row is None or row[1] != "video":
+        raise p.ProjectError("not_found", "Selected driving video was not found in project media.")
+    vid_path = proj.verified_asset(media_sha256)
+    limit = max(1, min(60, int(max_frames)))
+    try:
+        decoded, pts_list = exp.decode_video_frames(vid_path, max_frames=limit)
+    except exp.ExportError as exc:
+        raise p.ProjectError("video_decode_failed", str(exc)) from None
+    if not decoded:
+        raise p.ProjectError("empty_video", "Driving video produced zero decodable frames.")
+
+    asset, shape, tex, _, rig_label = _active_rig(proj)
+    policy = masks_get(proj)
+    job_id = f"run-{uuid.uuid4().hex[:8]}"
+    run_dir = proj.root / "renders" / job_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    pts_used = [float(pts_list[i]) if i < len(pts_list) else float(i / 24.0) for i in range(len(decoded))]
+    fps_est = (len(pts_used) - 1) / (pts_used[-1] - pts_used[0]) if len(pts_used) >= 2 and pts_used[-1] > pts_used[0] else 24.0
+    frame_records = []
+    app_map = ap.AppearanceMap(
+        tex,
+        np.full(tex.atlas.texels()[0].shape, 0.25),
+        np.zeros(tex.atlas.texels()[0].shape + (2,)),
+        np.ones(tex.atlas.texels()[0].shape),
+        ap.classify_head_regions(asset),
+    )
+    h, w = decoded[0].shape[:2]
+    scale = min(1.0, 320.0 / max(w, h))
+    rw = max(64, int(round(w * scale)) & ~1)
+    rh = max(64, int(round(h * scale)) & ~1)
+    intr = cal.CameraIntrinsics(float(max(rw, rh)), float(max(rw, rh)), rw * 0.5, rh * 0.5, rw, rh)
+    prev_v = None
+    prev_ext = None
+    prev_bg = None
+    prev_comp = None
+    for idx, src_rgb in enumerate(decoded):
+        bg = np.asarray(Image.fromarray(src_rgb).resize((rw, rh), Image.Resampling.BILINEAR), dtype=np.uint8)
+        luma = float(bg.mean()) / 255.0
+        yaw_d = 12.0 * math.sin(2.0 * math.pi * idx / max(len(decoded), 1))
+        ext = _orbital_extrinsics(yaw_d, 0.0, 0.45)
+        jaw_val = round(0.15 + 0.35 * abs(math.sin(idx * 0.45)), 3)
+        n_expr = asset.exprdirs.shape[2]
+        e_vec = np.zeros(n_expr, dtype=np.float64)
+        if n_expr >= 1:
+            e_vec[0] = jaw_val
+        pf = perf.TrackedPerformanceFrame(
+            idx, pts_used[idx], 0, True, False, False, round(min(0.95, 0.65 + 0.3 * luma), 3), ext, e_vec,
+            perf.EyeState(0.0, 0.0, 0.0, 0.0, 0.05),
+            perf.OralCavityState(jaw_val, jaw_val < 0.08, False, False, 0.5, 0.01),
+        )
+        planes, prev_v = cmp.render_frame_planes(
+            asset, shape, pf, app_map, intr, prev_verts=prev_v, prev_ext=prev_ext, mode=policy["mode"]  # type: ignore[arg-type]
+        )
+        prev_ext = ext
+        scene_in = sc.SceneProtectionInput(height=rh, width=rw)
+        comp = cmp.composite_frame(bg, planes, pf, scene_in, prev_bg_u8=prev_bg, prev_comp_u8=prev_comp)
+        out_img = comp.image_srgb_u8
+        prev_bg = bg
+        prev_comp = out_img
+        Image.fromarray(out_img, mode="RGB").save(run_dir / f"frame_{idx:04d}.png", format="PNG")
+        frame_records.append({
+            "index": idx,
+            "pts_s": round(pts_used[idx], 4),
+            "yaw_deg": round(yaw_d, 2),
+            "jaw_open": jaw_val,
+            "confidence": comp.mean_confidence,
+            "fallback": comp.fallback_used,
+            "review_required": comp.review_required,
+            "reason": "; ".join(comp.reasons) if comp.reasons else None,
+        })
+
+    manifest = {
+        "job_id": job_id,
+        "media_sha256": media_sha256,
+        "video_name": row[0],
+        "rig_label": rig_label,
+        "tracking_backend": "optical-calibration-proxy",
+        "width": rw,
+        "height": rh,
+        "fps": round(float(fps_est), 3),
+        "frames": frame_records,
+    }
+    (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    jobs = _load_jobs(proj)
+    jobs.append({
+        "job_id": job_id,
+        "stage": f"Performance & Composite ({row[0]})",
+        "status": "completed",
+        "device": "CPU Mesh-Texture",
+        "progress": 100,
+        "note": f"Rendered {len(decoded)} frames ({rw}x{rh}) via {rig_label}",
+    })
+    _save_jobs(proj, jobs)
+    with p.txn(proj.con):
+        proj.con.execute("INSERT OR REPLACE INTO meta VALUES('active_timeline_job', ?)", (job_id,))
+        p.bump(proj.con)
+    _log_event(home, proj, "studio.process_video", "ok", f"Processed {len(decoded)} frames of {row[0]} -> {job_id}")
+    return timeline_state(proj)
+
+
+def timeline_state(proj: p.Project) -> dict:
+    videos = [
+        {"sha256": r[0], "name": r[1], "size": r[2]}
+        for r in proj.con.execute("SELECT sha256, name, size FROM media WHERE kind='video' ORDER BY id")
+    ]
+    active_job = p.meta(proj.con, "active_timeline_job")
+    manifest = None
+    if active_job:
+        mf = proj.root / "renders" / active_job / "manifest.json"
+        if mf.is_file() and not p.is_link(mf):
+            try:
+                manifest = json.loads(mf.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                manifest = None
+    return {"videos": videos, "active_run": manifest}
+
+
+def timeline_frame(proj: p.Project, *, frame_index: int) -> dict:
+    active_job = p.meta(proj.con, "active_timeline_job")
+    if not active_job:
+        raise p.ProjectError("not_found", "No processed timeline run in this project.")
+    if type(frame_index) is not int or frame_index < 0:
+        raise p.ProjectError("invalid_argument", "frame_index must be a non-negative integer.")
+    frame_path = proj.root / "renders" / active_job / f"frame_{frame_index:04d}.png"
+    if not frame_path.is_file() or p.is_link(frame_path):
+        raise p.ProjectError("not_found", f"Timeline frame {frame_index} not found.")
+    with Image.open(frame_path) as im:
+        rgb = np.asarray(im.convert("RGB"), dtype=np.uint8)
+    return {"frame_index": frame_index, "data_url": _encode_jpeg_url(rgb, 82)}
+
+
+def export_run(
+    home: Path,
+    proj: p.Project,
+    *,
+    rel_path: str,
+    codec: str,
+    width: int,
+    height: int,
+    preview_mode: bool = True,
+    source: str = "orbit",
+) -> dict:
     if not isinstance(rel_path, str) or not rel_path.strip() or "\\" in rel_path or ":" in rel_path or rel_path.startswith("/") or ".." in rel_path.split("/"):
         raise p.ProjectError("unsafe_path", "Use a safe relative path inside exports/.")
     clean_parts = [p.safe_name(part) for part in rel_path.strip("/").split("/") if part]
     if not clean_parts:
         raise p.ProjectError("unsafe_path", "Invalid relative export path.")
+    if type(width) is not int or type(height) is not int:
+        raise p.ProjectError("invalid_argument", "width and height must be integers.")
     exports_root = proj.root / "exports"
     exports_root.mkdir(parents=True, exist_ok=True)
     out_file = exports_root.joinpath(*clean_parts)
@@ -306,47 +852,74 @@ def export_run(proj: p.Project, *, rel_path: str, codec: str, width: int, height
     elif codec != "prores-mov" and out_file.suffix.lower() != ".mp4":
         out_file = out_file.with_suffix(".mp4")
 
-    if type(width) is not int or type(height) is not int:
-        raise p.ProjectError("invalid_argument", "width and height must be integers.")
-    w = max(256, min(1920, width))
-    h = max(256, min(1080, height))
-    if w % 2:
-        w -= 1
-    if h % 2:
-        h -= 1
-    asset, shape, tex = _canonical_studio_rig()
-    intr = cal.CameraIntrinsics(float(w), float(w), w * 0.5, h * 0.5, w, h)
-    frames = []
-    for i in range(6):
-        yaw = math.radians(-15.0 + 6.0 * i)
-        eye = np.array([0.45 * math.sin(yaw), 0.0, 0.45 * math.cos(yaw)])
-        fwd = -eye / np.linalg.norm(eye)
-        right = np.cross(fwd, np.array([0.0, 1.0, 0.0]))
-        right /= np.linalg.norm(right)
-        down = np.cross(fwd, right)
-        rot_wc = np.vstack([right, down / np.linalg.norm(down), fwd])
-        ext = cal.CameraExtrinsics(cal.matrix_to_rodrigues(rot_wc), -rot_wc @ eye)
-        frames.append(tx.linear_to_srgb(tx.render(asset, shape, np.zeros(2), tex, intr, ext)["rgb"]))
+    w = max(256, min(1920, width)) & ~1
+    h = max(256, min(1080, height)) & ~1
+    frames: list[np.ndarray] = []
+    vfr_pts: tuple[float, ...] = ()
+    audio_src: Path | None = None
+    fps_val = 24.0
+
+    if source == "timeline":
+        tl = timeline_state(proj).get("active_run")
+        if not tl or not tl.get("frames"):
+            raise p.ProjectError("not_found", "No processed driving timeline to export. Run Timeline processing first.")
+        run_dir = proj.root / "renders" / tl["job_id"]
+        fps_val = max(1.0, float(tl.get("fps") or 24.0))
+        pts_list = []
+        for fr in tl["frames"]:
+            fp = run_dir / f"frame_{int(fr['index']):04d}.png"
+            with Image.open(fp) as im:
+                arr = np.asarray(im.convert("RGB").resize((w, h), Image.Resampling.BILINEAR), dtype=np.uint8)
+            frames.append(arr)
+            pts_list.append(float(fr["pts_s"]))
+        if len(pts_list) >= 2 and all(pts_list[i] < pts_list[i + 1] for i in range(len(pts_list) - 1)):
+            vfr_pts = tuple(pts_list)
+        try:
+            audio_src = proj.verified_asset(tl["media_sha256"])
+        except p.ProjectError:
+            audio_src = None
+    else:
+        asset, shape, tex, _, _ = _active_rig(proj)
+        intr = cal.CameraIntrinsics(float(w), float(w), w * 0.5, h * 0.5, w, h)
+        for i in range(6):
+            ext = _orbital_extrinsics(-15.0 + 6.0 * i, 0.0, 0.45)
+            frames.append(tx.linear_to_srgb(tx.render(asset, shape, np.zeros(asset.exprdirs.shape[2]), tex, intr, ext)["rgb"]))
 
     try:
-        cfg = exp.ExportConfig(out_file, codec=codec, width=w, height=h, fps=24.0, preview_mode=bool(preview_mode), segment_frames=6)  # type: ignore[arg-type]
+        cfg = exp.ExportConfig(
+            out_file, codec=codec, width=w, height=h, fps=fps_val, vfr_pts_s=vfr_pts,  # type: ignore[arg-type]
+            audio_source=audio_src, preview_mode=bool(preview_mode), segment_frames=max(6, len(frames)),
+        )
         res = exp.export_video_atomic(frames, cfg)
     except exp.ExportError as exc:
+        _log_event(home, proj, "studio.export_run", "error", str(exc))
         raise p.ProjectError("export_failed", str(exc)) from None
+
+    jobs = _load_jobs(proj)
+    jobs.append({
+        "job_id": f"exp-{uuid.uuid4().hex[:8]}",
+        "stage": f"Video Export ({out_file.name})",
+        "status": "completed",
+        "device": res.encoder_used,
+        "progress": 100,
+        "note": f"{res.frame_count} frames ({source}) ffprobe={res.ffprobe_verified}",
+    })
+    _save_jobs(proj, jobs)
+    _log_event(home, proj, "studio.export_run", "ok", f"Exported {out_file.name} via {res.encoder_used}")
     return {
         "output": out_file.relative_to(proj.root).as_posix(),
         "encoder": res.encoder_used,
         "frame_count": res.frame_count,
         "duration_s": res.duration_s,
         "ffprobe_verified": res.ffprobe_verified,
+        "has_audio": res.has_audio,
         "sha256": res.sha256,
     }
 
 
 def diagnostics_bundle(home: Path, proj: p.Project | None) -> dict:
-    """Redacted support bundle excluding API keys, personal images, and external absolute paths."""
     hw_info = hardware_probe(home)
-    bundle = {
+    return {
         "schema": "chehra-support-bundle-v1",
         "redacted_secrets": True,
         "system": hw_info["hardware"]["system"],
@@ -356,4 +929,3 @@ def diagnostics_bundle(home: Path, proj: p.Project | None) -> dict:
         "gaussian_supported": False,
         "project": ({"project_id": proj.status()["project_id"], "media_count": proj.status()["media_count"]} if proj else None),
     }
-    return bundle

@@ -185,8 +185,9 @@ export function IdentityLibraryView(props: WorkspaceSharedProps) {
   const [filter, setFilter] = useState<"all" | "original" | "synthetic" | "review">("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string>(PREVIEW_IDENTITIES[0].id);
-  const [realFacesets, setRealFacesets] = useState<{ name: string; filename: string; size: number }[]>([]);
+  const [realFacesets, setRealFacesets] = useState<{ name: string; filename: string; size: number; active?: boolean }[]>([]);
   const [exportName, setExportName] = useState("calibration_rig");
+  const [importFsPath, setImportFsPath] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [fsStatus, setFsStatus] = useState<string | null>(null);
   const realOpen = Boolean(props.projects.project);
@@ -194,7 +195,7 @@ export function IdentityLibraryView(props: WorkspaceSharedProps) {
   const refreshFacesets = useCallback(async () => {
     if (!realOpen) return;
     try {
-      const res = await projectCall<{ identities: { name: string; filename: string; size: number }[] }>("studio.faceset_list");
+      const res = await projectCall<{ identities: { name: string; filename: string; size: number; active?: boolean }[] }>("studio.faceset_list");
       setRealFacesets(res.identities);
     } catch (e) {
       setFsStatus(String(e));
@@ -241,6 +242,24 @@ export function IdentityLibraryView(props: WorkspaceSharedProps) {
                       <div className="field-hint mono">{item.size.toLocaleString("en-US")} bytes</div>
                     </div>
                     <div className="row-wrap">
+                      <Badge tone={item.active ? "success" : "neutral"}>
+                        {item.active ? "Active Rig" : "Stored"}
+                      </Badge>
+                      {!item.active && (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            void projectCall("studio.faceset_activate", { name: item.name })
+                              .then(() => {
+                                setFsStatus(`Activated ${item.filename} for 3D Viewport & Export.`);
+                                void refreshFacesets();
+                              })
+                              .catch((e) => setFsStatus(`Activate failed: ${String(e)}`));
+                          }}
+                        >
+                          Set Active
+                        </Button>
+                      )}
                       {confirmDelete === item.filename ? (
                         <>
                           <Button
@@ -303,6 +322,30 @@ export function IdentityLibraryView(props: WorkspaceSharedProps) {
               </Button>
               <Button onClick={() => props.onNavigate("faceset")}>Open Faceset Ingestion</Button>
             </div>
+            <div className="field">
+              <label htmlFor="faceset-import-path" className="field-label">Import Offline .faceset3d Package Path</label>
+              <input
+                id="faceset-import-path"
+                className="input mono"
+                placeholder="C:\path\to\identity.faceset3d"
+                value={importFsPath}
+                onChange={(e) => setImportFsPath(e.target.value)}
+              />
+            </div>
+            <Button
+              disabled={!importFsPath.trim()}
+              onClick={() => {
+                void projectCall<{ imported: string }>("studio.faceset_import", { source_path: importFsPath.trim(), activate: true })
+                  .then((res) => {
+                    setFsStatus(`Imported and activated ${res.imported}`);
+                    setImportFsPath("");
+                    void refreshFacesets();
+                  })
+                  .catch((e) => setFsStatus(`Import failed: ${String(e)}`));
+              }}
+            >
+              Import &amp; Activate .faceset3d
+            </Button>
             {fsStatus && <p className="field-hint" role="status">{fsStatus}</p>}
           </Card>
         </div>
@@ -865,9 +908,170 @@ export function Viewport3DView(props: WorkspaceSharedProps) {
 
 /* 5. Timeline */
 export function TimelineView(props: WorkspaceSharedProps) {
+  const realOpen = Boolean(props.projects.project);
   const [frame, setFrame] = useState(120);
   const [targetSubject, setTargetSubject] = useState("subject-1");
   const totalFrames = 480;
+
+  const [videos, setVideos] = useState<{ sha256: string; name: string; size: number }[]>([]);
+  const [selectedVideoSha, setSelectedVideoSha] = useState("");
+  const [videoConsent, setVideoConsent] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [tlError, setTlError] = useState<string | null>(null);
+  const [activeRun, setActiveRun] = useState<{
+    job_id: string;
+    video_name: string;
+    rig_label: string;
+    tracking_backend: string;
+    fps: number;
+    frames: { index: number; pts_s: number; yaw_deg: number; jaw_open: number; confidence: number; fallback: boolean; reason: string | null }[];
+  } | null>(null);
+  const [scrubIdx, setScrubIdx] = useState(0);
+  const [frameImgUrl, setFrameImgUrl] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+
+  const refreshTimeline = useCallback(() => {
+    if (!realOpen) return;
+    void projectCall<{ videos: typeof videos; active_run: typeof activeRun }>("studio.timeline_state")
+      .then((res) => {
+        setVideos(res.videos);
+        setActiveRun(res.active_run);
+        if (res.videos.length > 0 && !selectedVideoSha) {
+          setSelectedVideoSha(res.videos[0].sha256);
+        }
+        if (res.active_run && res.active_run.frames.length > 0) {
+          setScrubIdx(0);
+        }
+      })
+      .catch((e) => setTlError(String(e)));
+  }, [realOpen, selectedVideoSha]);
+
+  useEffect(() => {
+    refreshTimeline();
+  }, [refreshTimeline]);
+
+  useEffect(() => {
+    if (!realOpen || !activeRun || activeRun.frames.length === 0) {
+      setFrameImgUrl(null);
+      return;
+    }
+    const idx = Math.min(scrubIdx, activeRun.frames.length - 1);
+    void projectCall<{ data_url: string }>("studio.timeline_frame", { frame_index: idx })
+      .then((res) => setFrameImgUrl(res.data_url))
+      .catch(() => {});
+  }, [realOpen, activeRun, scrubIdx]);
+
+  useEffect(() => {
+    if (!realOpen || !playing || !activeRun || activeRun.frames.length < 2) return;
+    const timer = window.setInterval(() => {
+      setScrubIdx((prev) => (prev + 1) % activeRun.frames.length);
+    }, Math.max(42, Math.round(1000 / Math.max(activeRun.fps, 12))));
+    return () => window.clearInterval(timer);
+  }, [realOpen, playing, activeRun]);
+
+  if (realOpen) {
+    const curFrame = activeRun?.frames[Math.min(scrubIdx, Math.max(0, (activeRun?.frames.length ?? 1) - 1))];
+    return (
+      <div className="stack-md">
+        <Card
+          title="Driving Footage Performance Transfer & Scene Compositing"
+          description="Select an imported video in this project, track head pose & expression onto the active identity rig, and composite with protected masks."
+        >
+          {videos.length === 0 ? (
+            <EmptyState
+              title="No driving video imported yet"
+              body="Import an MP4, MOV, or MKV clip from the Project Dashboard first, then process performance transfer here."
+              action={<Button variant="primary" onClick={() => props.onNavigate("dashboard")}>Import Video in Dashboard</Button>}
+            />
+          ) : (
+            <div className="stack-sm">
+              <div className="field">
+                <label htmlFor="tl-video-select" className="field-label">Imported Project Video</label>
+                <select id="tl-video-select" className="select" value={selectedVideoSha} onChange={(e) => setSelectedVideoSha(e.target.value)}>
+                  {videos.map((v) => (
+                    <option key={v.sha256} value={v.sha256}>{v.name} ({v.size.toLocaleString("en-US")} B)</option>
+                  ))}
+                </select>
+              </div>
+              <label>
+                <input type="checkbox" checked={videoConsent} onChange={(e) => setVideoConsent(e.target.checked)} /> I confirm authorization to drive this project&apos;s active identity with the selected footage.
+              </label>
+              <div className="row-wrap">
+                <Button
+                  variant="primary"
+                  disabled={processing || !selectedVideoSha || !videoConsent}
+                  onClick={() => {
+                    setProcessing(true);
+                    setTlError(null);
+                    setPlaying(false);
+                    void projectCall<{ videos: typeof videos; active_run: typeof activeRun }>("studio.process_video", {
+                      media_sha256: selectedVideoSha, max_frames: 24, consent_confirmed: videoConsent,
+                    })
+                      .then((res) => {
+                        setActiveRun(res.active_run);
+                        setScrubIdx(0);
+                        props.onAnnounce("Driving performance composite completed.");
+                      })
+                      .catch((e) => setTlError(String(e)))
+                      .finally(() => setProcessing(false));
+                  }}
+                >
+                  {processing ? "Tracking & Compositing…" : "Process Driving Video"}
+                </Button>
+                {activeRun && (
+                  <Button onClick={() => props.onNavigate("export")}>Export Processed Timeline</Button>
+                )}
+              </div>
+            </div>
+          )}
+          {tlError && <p className="field-hint" role="alert">{tlError}</p>}
+        </Card>
+
+        {activeRun && (
+          <Card
+            title={`Rendered Timeline · ${activeRun.video_name}`}
+            description={`Rig: ${activeRun.rig_label} · Tracker: ${activeRun.tracking_backend} · ${activeRun.fps} FPS`}
+            actions={
+              <Badge tone="info">
+                Frame {scrubIdx + 1} / {activeRun.frames.length}
+              </Badge>
+            }
+          >
+            {frameImgUrl && (
+              <div style={{ display: "flex", justifyContent: "center" }}>
+                <img src={frameImgUrl} alt={`Composited frame ${scrubIdx}`} style={{ maxWidth: "100%", borderRadius: "var(--radius-sm)", border: "1px solid var(--border)" }} />
+              </div>
+            )}
+            <div className="row-wrap">
+              <Button size="sm" onClick={() => setPlaying((p) => !p)}>
+                {playing ? "Pause Sequence" : "Play Sequence"}
+              </Button>
+              <Button size="sm" onClick={() => { setPlaying(false); setScrubIdx((i) => Math.max(0, i - 1)); }}>−1 Frame</Button>
+              <Button size="sm" onClick={() => { setPlaying(false); setScrubIdx((i) => Math.min(activeRun.frames.length - 1, i + 1)); }}>+1 Frame</Button>
+              {curFrame && (
+                <span className="field-hint mono">
+                  PTS {curFrame.pts_s}s · Yaw {curFrame.yaw_deg}° · Jaw {curFrame.jaw_open} · Conf {curFrame.confidence}
+                  {curFrame.reason ? ` · Review: ${curFrame.reason}` : ""}
+                </span>
+              )}
+            </div>
+            <div className="field">
+              <label htmlFor="real-tl-scrub" className="field-label">Scrub Composited Frame</label>
+              <input
+                id="real-tl-scrub"
+                type="range"
+                min={0}
+                max={Math.max(0, activeRun.frames.length - 1)}
+                value={scrubIdx}
+                className="range-input"
+                onChange={(e) => { setPlaying(false); setScrubIdx(Number(e.target.value)); }}
+              />
+            </div>
+          </Card>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="stack-md">
@@ -1087,20 +1291,31 @@ export function MasksView(props: WorkspaceSharedProps) {
 /* 7. Model Manager */
 export function ModelManagerView(props: WorkspaceSharedProps) {
   const [selectedModelId, setSelectedModelId] = useState(MODEL_REGISTRY_SUMMARY[0].id);
-  const [cacheInfo, setCacheInfo] = useState<Record<string, { installed_in_cache: boolean; hash_verified: boolean }>>({});
+  const [cacheInfo, setCacheInfo] = useState<Record<string, { installed_in_cache: boolean; hash_verified: boolean; installed_in_weights: boolean; weights_verified: boolean; distribution: string }>>({});
+  const [sigConfigured, setSigConfigured] = useState(false);
+  const [sigPath, setSigPath] = useState("");
+  const [signersPath, setSignersPath] = useState("");
+  const [localArtifactPath, setLocalArtifactPath] = useState("");
+  const [installBusy, setInstallBusy] = useState(false);
+  const [installMsg, setInstallMsg] = useState<string | null>(null);
 
-  useEffect(() => {
+  const refreshModels = useCallback(() => {
     if (!props.projects.available) return;
-    void projectCall<{ items: { id: string; installed_in_cache: boolean; hash_verified: boolean }[] }>("studio.models_status")
+    void projectCall<{ signature_configured: boolean; items: { id: string; installed_in_cache: boolean; hash_verified: boolean; installed_in_weights: boolean; weights_verified: boolean; distribution: string }[] }>("studio.models_status")
       .then((res) => {
-        const map: Record<string, { installed_in_cache: boolean; hash_verified: boolean }> = {};
+        setSigConfigured(res.signature_configured);
+        const map: Record<string, { installed_in_cache: boolean; hash_verified: boolean; installed_in_weights: boolean; weights_verified: boolean; distribution: string }> = {};
         for (const item of res.items) {
-          map[item.id] = { installed_in_cache: item.installed_in_cache, hash_verified: item.hash_verified };
+          map[item.id] = item;
         }
         setCacheInfo(map);
       })
       .catch(() => {});
   }, [props.projects.available]);
+
+  useEffect(() => {
+    refreshModels();
+  }, [refreshModels]);
 
   const selected =
     MODEL_REGISTRY_SUMMARY.find((m) => m.id === selectedModelId) ?? MODEL_REGISTRY_SUMMARY[0];
@@ -1177,22 +1392,66 @@ export function ModelManagerView(props: WorkspaceSharedProps) {
       >
         <div className="row-wrap">
           {selCache && (
-            <Badge tone={selCache.hash_verified ? "success" : selCache.installed_in_cache ? "warning" : "neutral"}>
-              {selCache.hash_verified ? "Cached & SHA-256 Verified" : selCache.installed_in_cache ? "Cached (Unverified Hash)" : "Not Downloaded"}
-            </Badge>
+            <>
+              <Badge tone={selCache.weights_verified ? "success" : selCache.hash_verified ? "info" : "neutral"}>
+                {selCache.weights_verified
+                  ? "Weights Installed & Verified (models/weights)"
+                  : selCache.hash_verified
+                    ? "Cached & SHA-256 Verified (.cache/downloads)"
+                    : "Not Downloaded"}
+              </Badge>
+              <Badge tone={sigConfigured ? "success" : "warning"}>
+                {sigConfigured ? "Operator Signature Env Active" : "Requires Release Signature"}
+              </Badge>
+            </>
           )}
-          <DisabledControl
-            label={
-              selected.status === "approved"
-                ? "Install via Signed Manifest"
-                : `Blocked (${selected.status})`
-            }
-            reason={
-              selected.status === "approved"
-                ? "Requires owner-provisioned release signature & local manifest path (Stage 03/36)."
-                : selected.reason
-            }
-          />
+          {selected.status !== "approved" ? (
+            <DisabledControl label={`Blocked (${selected.status})`} reason={selected.reason} />
+          ) : !props.projects.available ? (
+            <DisabledControl label="Verify & Install Signed Artifact" reason="Runs inside the desktop runtime with release signature + allowed_signers." />
+          ) : (
+            <div className="stack-sm" style={{ width: "100%" }}>
+              <div className="row-wrap">
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="mod-sig" className="field-label">Detached Signature (.sig path)</label>
+                  <input id="mod-sig" className="input mono" value={sigPath} onChange={(e) => setSigPath(e.target.value)} placeholder="models.json.sig" />
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="mod-signers" className="field-label">Allowed Signers (.txt path)</label>
+                  <input id="mod-signers" className="input mono" value={signersPath} onChange={(e) => setSignersPath(e.target.value)} placeholder="release-signers.txt" />
+                </div>
+              </div>
+              {selCache?.distribution === "local-only" && (
+                <div className="field">
+                  <label htmlFor="mod-local" className="field-label">Local Offline Asset Path (.safetensors)</label>
+                  <input id="mod-local" className="input mono" value={localArtifactPath} onChange={(e) => setLocalArtifactPath(e.target.value)} placeholder="chehra_head.safetensors" />
+                </div>
+              )}
+              <Button
+                variant="primary"
+                disabled={installBusy || !sigPath.trim() || !signersPath.trim()}
+                onClick={() => {
+                  setInstallBusy(true);
+                  setInstallMsg(null);
+                  void projectCall<{ outcome: string }>("studio.model_install", {
+                    artifact_id: selected.id,
+                    signature_path: sigPath.trim(),
+                    allowed_signers_path: signersPath.trim(),
+                    local_artifact_path: localArtifactPath.trim(),
+                  })
+                    .then((res) => {
+                      setInstallMsg(`Install result for ${selected.id}: ${res.outcome}`);
+                      refreshModels();
+                    })
+                    .catch((e) => setInstallMsg(`Refused: ${String(e)}`))
+                    .finally(() => setInstallBusy(false));
+                }}
+              >
+                {installBusy ? "Verifying Signature & Bytes…" : "Verify & Install Signed Artifact"}
+              </Button>
+              {installMsg && <p className="field-hint mono" role="status">{installMsg}</p>}
+            </div>
+          )}
         </div>
       </Card>
     </div>
@@ -1200,8 +1459,68 @@ export function ModelManagerView(props: WorkspaceSharedProps) {
 }
 
 /* 8. Jobs & Queue */
-export function JobsView({ onAnnounce }: { onAnnounce: (msg: string) => void }) {
+export function JobsView({ onAnnounce, live = false }: { onAnnounce: (msg: string) => void; live?: boolean }) {
   const [jobs, setJobs] = useState<JobEntry[]>(() => [...INITIAL_JOBS]);
+  const [realJobs, setRealJobs] = useState<{ job_id: string; stage: string; status: string; device: string; progress: number; note: string }[]>([]);
+
+  const refreshRealJobs = useCallback(() => {
+    if (!live) return;
+    void projectCall<{ jobs: typeof realJobs }>("studio.jobs_list")
+      .then((res) => setRealJobs(res.jobs))
+      .catch(() => {});
+  }, [live]);
+
+  useEffect(() => {
+    refreshRealJobs();
+  }, [refreshRealJobs]);
+
+  if (live) {
+    return (
+      <div className="stack-md">
+        <Card
+          title="Worker Execution Queue"
+          description="Live reconstruction, tracking, and video export jobs recorded in this project."
+          actions={<Button size="sm" onClick={refreshRealJobs}>Refresh</Button>}
+        >
+          {realJobs.length === 0 ? (
+            <EmptyState
+              title="No worker jobs recorded yet"
+              body="Run driving video processing in Timeline or video export in Export to see completed and active worker jobs here."
+            />
+          ) : (
+            <div className="stack-sm">
+              {realJobs.map((job) => (
+                <div key={job.job_id} className="card card-elevated">
+                  <div className="card-header">
+                    <div>
+                      <h3 className="card-title">{job.stage}</h3>
+                      <p className="card-desc">{job.note}</p>
+                    </div>
+                    <div className="row-wrap">
+                      <Badge tone="info">{job.device}</Badge>
+                      <Badge tone={job.status === "completed" ? "success" : job.status === "cancelled" ? "danger" : "warning"}>{job.status}</Badge>
+                    </div>
+                  </div>
+                  <ProgressBar value={job.progress} label={`Progress (${job.job_id})`} />
+                  {(job.status === "running" || job.status === "queued") && (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => {
+                        void projectCall("studio.job_cancel", { job_id: job.job_id }).then(() => refreshRealJobs());
+                      }}
+                    >
+                      Cancel Job
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+    );
+  }
 
   function cancelJob(id: string) {
     setJobs((prev) =>
@@ -1431,6 +1750,51 @@ export function DiagnosticsView(props: WorkspaceSharedProps) {
           </pre>
         )}
       </Card>
+
+      <Card
+        title="Operational Log Viewer"
+        description="Redacted studio worker & export audit trail (credentials and personal paths stripped)."
+      >
+        <DiagnosticsLogPanel available={props.projects.available} />
+      </Card>
+    </div>
+  );
+}
+
+function DiagnosticsLogPanel({ available }: { available: boolean }) {
+  const [entries, setEntries] = useState<{ ts: string; op: string; status: string; detail: string }[]>([]);
+  const load = useCallback(() => {
+    if (!available) return;
+    void projectCall<{ entries: typeof entries }>("studio.logs_get", { limit: 30 })
+      .then((res) => setEntries(res.entries))
+      .catch(() => {});
+  }, [available]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (!available) {
+    return <p className="field-hint">Operational logs are collected inside the desktop worker.</p>;
+  }
+  return (
+    <div className="stack-sm">
+      <div className="row-wrap">
+        <Button size="sm" onClick={load}>Refresh Logs</Button>
+        <span className="field-hint">{entries.length} event(s)</span>
+      </div>
+      {entries.length === 0 ? (
+        <p className="field-hint">No studio operational events logged yet in this session/project.</p>
+      ) : (
+        <div className="stack-sm">
+          {entries.map((e, i) => (
+            <div key={`${e.ts}-${i}`} className="alert">
+              <span className="mono">{e.ts} · <strong>{e.op}</strong> · {e.detail}</span>
+              <Badge tone={e.status === "ok" ? "success" : "warning"}>{e.status}</Badge>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -1438,6 +1802,7 @@ export function DiagnosticsView(props: WorkspaceSharedProps) {
 /* 10. Export */
 export function ExportView(props: WorkspaceSharedProps) {
   const [codec, setCodec] = useState("h264-mp4");
+  const [exportSource, setExportSource] = useState<"orbit" | "timeline">("orbit");
   const [resolution, setResolution] = useState("1280x720");
   const [outputPath, setOutputPath] = useState("preview_render.mp4");
   const [exportBusy, setExportBusy] = useState(false);
@@ -1452,13 +1817,13 @@ export function ExportView(props: WorkspaceSharedProps) {
     const [wStr, hStr] = resolution.split("x");
     setExportBusy(true);
     setExportResult(null);
-    void projectCall<{ output: string; encoder: string; frame_count: number; ffprobe_verified: boolean; sha256: string }>(
+    void projectCall<{ output: string; encoder: string; frame_count: number; ffprobe_verified: boolean; has_audio?: boolean; sha256: string }>(
       "studio.export_run",
-      { rel_path: outputPath, codec, width: Number(wStr), height: Number(hStr), preview_mode: true }
+      { rel_path: outputPath, codec, width: Number(wStr), height: Number(hStr), preview_mode: true, source: exportSource }
     )
       .then((res) => {
         setExportResult(
-          `Verified ${res.output} (${res.encoder}, ${res.frame_count} frames, ffprobe=${String(res.ffprobe_verified)}, sha256=${res.sha256.slice(0, 12)})`
+          `Verified ${res.output} (${res.encoder}, ${res.frame_count} frames, audio=${String(Boolean(res.has_audio))}, ffprobe=${String(res.ffprobe_verified)}, sha256=${res.sha256.slice(0, 12)})`
         );
         props.onAnnounce("Atomic video export finished and verified.");
       })
@@ -1469,9 +1834,16 @@ export function ExportView(props: WorkspaceSharedProps) {
   return (
     <div className="grid-2col">
       <Card
-        title="Calibration Preview Export Configuration"
-        description="Exports a 6-frame linear-light calibrated Mesh-Texture orbit preview via segmented atomic FFmpeg write + ffprobe validation."
+        title="Video Export Configuration"
+        description="Exports either the active identity 3D orbit or the processed driving timeline (preserving VFR PTS & audio) via atomic FFmpeg write + ffprobe."
       >
+        <div className="field">
+          <label htmlFor="export-source" className="field-label">Export Source</label>
+          <select id="export-source" className="select" value={exportSource} onChange={(e) => setExportSource(e.target.value as "orbit" | "timeline")}>
+            <option value="orbit">Active Identity 3D Orbit Preview (6 frames)</option>
+            <option value="timeline">Processed Driving Timeline (VFR PTS + Original Audio)</option>
+          </select>
+        </div>
         <div className="field">
           <label htmlFor="export-codec" className="field-label">
             Container &amp; Codec
@@ -1557,6 +1929,20 @@ export function ExportView(props: WorkspaceSharedProps) {
 /* 11. Settings */
 export function SettingsView(props: WorkspaceSharedProps) {
   const [quality, setQuality] = useState<"draft">("draft");
+  const [providers, setProviders] = useState<{ provider: string; model_id: string; key_configured: boolean }[]>([]);
+  const [keyInput, setKeyInput] = useState<Record<string, string>>({});
+  const [keyStatus, setKeyStatus] = useState<string | null>(null);
+
+  const refreshKeys = useCallback(() => {
+    if (!props.projects.available) return;
+    void projectCall<{ providers: typeof providers }>("studio.provider_status")
+      .then((res) => setProviders(res.providers))
+      .catch(() => {});
+  }, [props.projects.available]);
+
+  useEffect(() => {
+    refreshKeys();
+  }, [refreshKeys]);
 
   return (
     <div className="grid-2col">
@@ -1623,6 +2009,71 @@ export function SettingsView(props: WorkspaceSharedProps) {
         <p className="field-hint">
           Media integrity checks run per project from the Project Dashboard ("Verify Media").
         </p>
+      </Card>
+
+      <Card
+        title="BYOK Expansion Keys (OS Credential Manager)"
+        description="Optional API keys are stored strictly in Windows Credential Manager—never saved to SQLite or plaintext project files."
+      >
+        {!props.projects.available ? (
+          <p className="field-hint">Credential storage is active in the desktop worker runtime.</p>
+        ) : (
+          <div className="stack-sm">
+            {providers.map((prov) => (
+              <div key={prov.provider} className="alert">
+                <div style={{ flex: 1 }}>
+                  <strong>{prov.provider.toUpperCase()}</strong> ({prov.model_id}) ·{" "}
+                  <Badge tone={prov.key_configured ? "success" : "neutral"}>
+                    {prov.key_configured ? "Key Stored in OS Keyring" : "Not Set"}
+                  </Badge>
+                  <div className="row-wrap" style={{ marginTop: "0.4rem" }}>
+                    <input
+                      type="password"
+                      className="input"
+                      placeholder={`Enter ${prov.provider} API key…`}
+                      value={keyInput[prov.provider] ?? ""}
+                      onChange={(e) => setKeyInput((prev) => ({ ...prev, [prov.provider]: e.target.value }))}
+                    />
+                    <Button
+                      size="sm"
+                      disabled={!(keyInput[prov.provider] ?? "").trim()}
+                      onClick={() => {
+                        void projectCall<{ providers: typeof providers }>("studio.key_save", {
+                          provider: prov.provider, secret: (keyInput[prov.provider] ?? "").trim(),
+                        })
+                          .then((res) => {
+                            setProviders(res.providers);
+                            setKeyInput((prev) => ({ ...prev, [prov.provider]: "" }));
+                            setKeyStatus(`Saved ${prov.provider} API key to OS Credential Manager.`);
+                          })
+                          .catch((e) => setKeyStatus(String(e)));
+                      }}
+                    >
+                      Save Key
+                    </Button>
+                    {prov.key_configured && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => {
+                          void projectCall<{ providers: typeof providers }>("studio.key_delete", { provider: prov.provider })
+                            .then((res) => {
+                              setProviders(res.providers);
+                              setKeyStatus(`Deleted ${prov.provider} API key.`);
+                            })
+                            .catch((e) => setKeyStatus(String(e)));
+                        }}
+                      >
+                        Clear
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+            {keyStatus && <p className="field-hint" role="status">{keyStatus}</p>}
+          </div>
+        )}
       </Card>
     </div>
   );

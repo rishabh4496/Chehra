@@ -10,7 +10,7 @@ Chehra is a local-first, consent-based 3D facial reconstruction and animation wo
 ## 1. Quick Start & Model Setup (Offline-Capable)
 
 1. **Install Approved Model Assets (Signed Manifest Required)**:
-   Obtaining model binaries requires a release-operator detached Ed25519 signature (`models.json.sig`) and `allowed-signers` file:
+   In the **Model Manager** tab (or via CLI below), provide the release-operator detached Ed25519 signature (`models.json.sig`), `allowed-signers` file, and (for local-only `chehra_head.safetensors`) the local artifact path, then click **Verify & Install Signed Artifact**:
    ```powershell
    .\.venv\Scripts\python.exe scripts/models.py --signature models.json.sig --allowed-signers release-signers.txt install
    ```
@@ -19,16 +19,18 @@ Chehra is a local-first, consent-based 3D facial reconstruction and animation wo
    .\.venv\Scripts\python.exe scripts/models.py check
    ```
 2. **Launch the Desktop App**:
+   - Run `apps/desktop/src-tauri/target/release/chehra-desktop.exe` (automatically locates `.venv\Scripts\python.exe` and `workers/python/worker.py`).
    - Fresh launch always opens to **No project open** (except when *Reopen last project on launch* is explicitly enabled in **Settings**).
    - Create or open a local `.chehra` bundle; unsaved crashes trigger explicit **Recover** or **Discard** prompts before opening.
-3. **Consent & Identity Ingestion**:
-   - Confirm explicit subject authorization before ingesting reference photos, 5-view captures, or driving footage.
+3. **Consent, Identity Ingestion, Expansion & Reconstruction**:
+   - Confirm explicit subject authorization in **Faceset Studio** before ingesting reference photos, 5-view captures, or driving footage.
    - Multi-face captures require selecting the exact authorized subject; mismatched faces, synthetic blank inputs, or blurry frames are flagged and kept out of the canonical identity.
-4. **3D Viewport, Masks & Export**:
-   - Inspect Orbit Yaw/Pitch/Zoom, Jaw Open, Blink, Wireframe, and render passes (**RGB**, **Depth**, **Normals**, **Confidence**, **Live A/B**).
-   - Configure protected boundaries (`face-only` or `full-head`, non-target lock, hand occlusion, eyewear review) in **Masks & Protection**.
-   - Package reusable offline identities to `.faceset3d` in **Identity Library**.
-   - Export segmented H.264/HEVC/ProRes video in **Export** with `ffprobe` validation and atomic file replacement.
+   - Use **Reconstruct & Activate 3D Identity** to build and activate `.faceset3d` (parametric fit when signed `chehra-head` + MediaPipe are installed, or calibrated metric rig locally), or import an existing `.faceset3d` offline in **Identity Library**.
+4. **3D Viewport, Timeline, Masks, Jobs, Logs & Export**:
+   - Inspect Orbit Yaw/Pitch/Zoom, Jaw Open, Blink, Wireframe, and render passes (**RGB**, **Depth**, **Normals**, **Motion**, **Confidence**, **Live A/B**).
+   - Select an imported video in **Timeline**, process driving performance with active **Masks & Protection** policy (`face-only` or `full-head`, feathering), scrub composited frames, and monitor runs in **Jobs & Queue**.
+   - Export either the **Active Identity 3D Orbit Preview** or **Processed Driving Timeline (VFR PTS + Original Audio)** as H.264/HEVC/ProRes in **Export** with `ffprobe` validation and atomic file replacement.
+   - Store optional OpenAI/Gemini BYOK API keys securely in Windows Credential Manager via **Settings**, and inspect redacted audit events in **Diagnostics -> Operational Log Viewer**.
 
 ---
 

@@ -896,7 +896,7 @@ class Service:
         save_prefs(self.home, prefs)
         return {}
 
-    # ---- studio operations (Stages 29-35)
+    # ---- studio operations (Stages 29-39)
     def op_studio_hardware_probe(self) -> dict:
         import studio_ops
         return studio_ops.hardware_probe(self.home)
@@ -905,10 +905,21 @@ class Service:
         import studio_ops
         return studio_ops.models_status()
 
+    def op_studio_model_install(self, artifact_id, signature_path, allowed_signers_path, local_artifact_path="") -> dict:
+        import studio_ops
+        return studio_ops.model_install(
+            self.home, self.project, artifact_id=artifact_id,
+            signature_path=signature_path, allowed_signers_path=allowed_signers_path,
+            local_artifact_path=local_artifact_path,
+        )
+
     def op_studio_viewport_render(self, yaw_deg=0.0, pitch_deg=0.0, zoom=1.0, jaw_open=0.0, blink=0.0, pass_id="rgb", width=192, height=144) -> dict:
         import studio_ops
         self._need()
-        return studio_ops.viewport_render(yaw_deg=yaw_deg, pitch_deg=pitch_deg, zoom=zoom, jaw_open=jaw_open, blink=blink, pass_id=pass_id, width=width, height=height)
+        return studio_ops.viewport_render(
+            yaw_deg=yaw_deg, pitch_deg=pitch_deg, zoom=zoom, jaw_open=jaw_open, blink=blink,
+            pass_id=pass_id, width=width, height=height, proj=self.project,
+        )
 
     def op_studio_masks_get(self) -> dict:
         import studio_ops
@@ -922,6 +933,33 @@ class Service:
         import studio_ops
         return studio_ops.provider_status()
 
+    def op_studio_key_save(self, provider, secret) -> dict:
+        import studio_ops
+        return studio_ops.key_save(self.home, self.project, provider=provider, secret=secret)
+
+    def op_studio_key_delete(self, provider) -> dict:
+        import studio_ops
+        return studio_ops.key_delete(self.home, self.project, provider=provider)
+
+    def op_studio_expand_status(self) -> dict:
+        import studio_ops
+        return studio_ops.expand_status(self._need())
+
+    def op_studio_expand_missing(self, provider="openai", budget_usd=2.5, preset=39, consent_confirmed=False, offline_mode=True, max_bins=2) -> dict:
+        import studio_ops
+        return studio_ops.expand_missing(
+            self.home, self._need(), provider=provider, budget_usd=budget_usd,
+            preset=preset, consent_confirmed=consent_confirmed, offline_mode=offline_mode, max_bins=max_bins,
+        )
+
+    def op_studio_expand_decide(self, cache_key, decision, reason="") -> dict:
+        import studio_ops
+        return studio_ops.expand_decide(self._need(), cache_key=cache_key, decision=decision, reason=reason)
+
+    def op_studio_reconstruct_id(self, name="reconstructed_rig", mode="calibrated") -> dict:
+        import studio_ops
+        return studio_ops.reconstruct_identity(self.home, self._need(), name=name, mode=mode)
+
     def op_studio_faceset_list(self) -> dict:
         import studio_ops
         return studio_ops.faceset_list(self._need())
@@ -930,13 +968,45 @@ class Service:
         import studio_ops
         return studio_ops.faceset_export_demo(self._need(), name)
 
+    def op_studio_faceset_import(self, source_path, activate=True) -> dict:
+        import studio_ops
+        return studio_ops.faceset_import(self.home, self._need(), source_path=source_path, activate=activate)
+
+    def op_studio_faceset_activate(self, name) -> dict:
+        import studio_ops
+        return studio_ops.faceset_activate(self._need(), name=name)
+
     def op_studio_faceset_delete(self, name, confirmed=False) -> dict:
         import studio_ops
         return studio_ops.faceset_delete(self._need(), name, confirmed)
 
-    def op_studio_export_run(self, rel_path, codec="h264-mp4", width=256, height=256, preview_mode=True) -> dict:
+    def op_studio_process_video(self, media_sha256, max_frames=24, consent_confirmed=False) -> dict:
         import studio_ops
-        return studio_ops.export_run(self._need(), rel_path=rel_path, codec=codec, width=width, height=height, preview_mode=preview_mode)
+        return studio_ops.process_video(self.home, self._need(), media_sha256=media_sha256, max_frames=max_frames, consent_confirmed=consent_confirmed)
+
+    def op_studio_timeline_state(self) -> dict:
+        import studio_ops
+        return studio_ops.timeline_state(self._need())
+
+    def op_studio_timeline_frame(self, frame_index) -> dict:
+        import studio_ops
+        return studio_ops.timeline_frame(self._need(), frame_index=frame_index)
+
+    def op_studio_jobs_list(self) -> dict:
+        import studio_ops
+        return studio_ops.jobs_list(self._need())
+
+    def op_studio_job_cancel(self, job_id) -> dict:
+        import studio_ops
+        return studio_ops.job_cancel(self.home, self._need(), job_id=job_id)
+
+    def op_studio_export_run(self, rel_path, codec="h264-mp4", width=256, height=256, preview_mode=True, source="orbit") -> dict:
+        import studio_ops
+        return studio_ops.export_run(self.home, self._need(), rel_path=rel_path, codec=codec, width=width, height=height, preview_mode=preview_mode, source=source)
+
+    def op_studio_logs_get(self, limit=50) -> dict:
+        import studio_ops
+        return studio_ops.logs_get(self.home, self.project, limit=limit)
 
     def op_studio_diagnostics(self) -> dict:
         import studio_ops
