@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "stage": "11",
-  "status": "IN_REVIEW",
+  "status": "AWAITING_REVIEW",
   "review": "PENDING",
-  "commit": "9b299ff",
+  "commit": "5335e0c720b3a4b22febd17c920caea1a5a6d2a8",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
@@ -24,11 +24,11 @@
   },
   "next_stage": "12",
   "advance_allowed": false,
-  "review_record": null,
+  "review_record": "docs/stages/11/review.md",
   "previous_stage": {
     "stage": "10",
     "commit": "299661a54add0e5588c9753c876487983277a6f1",
-    "closure_commit": "b4fc0e4",
+    "closure_commit": "b4fc0e46f3ed3bb40dfc3c3e7c488c5905ee4939",
     "review": "APPROVED",
     "review_record": "docs/stages/10/review-6.md"
   },
@@ -43,10 +43,16 @@
     "preferred": "Opus High",
     "actual": null,
     "verdict": "PENDING",
-    "arrangement": "Owner chose on 2026-12-16 a fresh-context Claude Sonnet 5.5 subagent in a separate detached checkout; the author is Claude Opus 5.5."
+    "arrangement": "Owner chose on 2026-12-16 a fresh-context Claude Sonnet 5.5 subagent in a separate detached checkout; the author is Claude Opus 5.5.",
+    "first_review": {
+      "actual": "Claude Sonnet 5.5 subagent, fresh context, detached checkout at c325a5f; not the author",
+      "verdict": "CHANGES_REQUIRED",
+      "record": "docs/stages/11/review.md",
+      "reviewed_commit": "c325a5f"
+    }
   },
   "validation": {
-    "calibration_tests": "42 ran, 3 skipped (system); 42 ran, 0 skipped (pinned runtime, owner bundle)",
+    "calibration_tests": "46 ran, 3 skipped (system); 46 ran, 0 skipped (pinned runtime, owner bundle)",
     "reference_passed": 36,
     "project_passed": 35,
     "project_skipped": 1,
@@ -97,7 +103,8 @@
         "coverage_95": [
           0.61,
           0.61
-        ]
+        ],
+        "note": "ratio is mean squared error over predicted variance; in RMS pixels the fit is about 2.2x overconfident"
       },
       "50x10": {
         "held_out_nme": [
@@ -118,6 +125,11 @@
         ],
         "warning": "shape norm 87, implausible"
       }
-    }
-  }
+    },
+    "mutations_caught": 8
+  },
+  "implementation_commits": [
+    "9b299ffb151b528e2b29c01d4ca8cb1c09340908",
+    "5335e0c720b3a4b22febd17c920caea1a5a6d2a8"
+  ]
 }
