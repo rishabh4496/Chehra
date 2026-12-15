@@ -12,7 +12,7 @@ import tempfile
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Literal, Sequence
+from typing import Callable, Iterator, Literal, Sequence
 
 import numpy as np
 
@@ -304,6 +304,30 @@ def decode_video_frames(video_path: Path, *, max_frames: int = 300, ffmpeg_bin: 
     if proc.returncode != 0 or len(out_frames) != len(pts):
         raise ExportError(f"FFmpeg decode failed: {stderr.decode('utf-8', 'replace')[-200:]}")
     return out_frames, pts
+
+
+def iter_video_frames(video_path: Path, width: int, height: int, *, ffmpeg_bin: str = "ffmpeg") -> Iterator[np.ndarray]:
+    """Stream every decoded frame scaled to width x height; passthrough keeps one output frame per source frame (VFR)."""
+    if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+        raise ExportError("Decode dimensions must be positive integers")
+    p = Path(video_path)
+    _reject_links(p)
+    if not p.is_file():
+        raise ExportError("Input video does not exist")
+    proc = subprocess.Popen(
+        [ffmpeg_bin, "-nostdin", "-v", "error", "-i", str(p.resolve()), "-map", "0:v:0", "-an",
+         "-vf", f"scale={width}:{height}", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    n = width * height * 3
+    try:
+        assert proc.stdout is not None
+        while len(buf := proc.stdout.read(n)) == n:
+            yield np.frombuffer(buf, dtype=np.uint8).reshape(height, width, 3)
+    finally:
+        proc.kill()
+        proc.wait()
+        proc.stdout.close()  # type: ignore[union-attr]
 
 
 def _probe_audio_source(audio_path: Path, ffprobe_bin: str) -> str:

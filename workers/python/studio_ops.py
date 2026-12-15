@@ -10,8 +10,10 @@ import math
 import os
 import shutil
 import sys
+import threading
 import time
 import uuid
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +40,9 @@ from workers.python import hardware as hw
 
 _STUDIO_CACHE: dict[str, object] = {}
 _KEYRING_OVERRIDE: ex.SecretKeyring | None = None
+# Full renders run on a worker thread (requests are served one at a time); job_id -> live state.
+_RENDERS: dict[str, dict] = {}
+_RENDERS_LOCK = threading.Lock()
 
 
 def _get_keyring() -> ex.SecretKeyring:
@@ -661,12 +666,32 @@ def _save_jobs(proj: p.Project, jobs: list[dict]) -> None:
         p.bump(proj.con)
 
 
+def _sync_renders(proj: p.Project) -> list[dict]:
+    """Fold live full-render progress into the persisted jobs list."""
+    jobs = _load_jobs(proj)
+    changed = False
+    for j in jobs:
+        if j.get("kind") != "render_full" or j.get("status") not in ("queued", "running"):
+            continue
+        with _RENDERS_LOCK:
+            live = dict(_RENDERS[j["job_id"]]) if j["job_id"] in _RENDERS else None
+        if live is None:
+            live = {"status": "failed", "note": "The worker stopped before this render finished."}
+        for key in ("status", "progress", "note", "output"):
+            if key in live and j.get(key) != live[key]:
+                j[key] = live[key]
+                changed = True
+    if changed:
+        _save_jobs(proj, jobs)
+    return jobs
+
+
 def jobs_list(proj: p.Project) -> dict:
-    return {"jobs": list(reversed(_load_jobs(proj)))}
+    return {"jobs": list(reversed(_sync_renders(proj)))}
 
 
 def job_cancel(home: Path, proj: p.Project, *, job_id: str) -> dict:
-    jobs = _load_jobs(proj)
+    jobs = _sync_renders(proj)
     found = False
     for j in jobs:
         if j.get("job_id") == job_id and j.get("status") in ("queued", "running"):
@@ -675,9 +700,93 @@ def job_cancel(home: Path, proj: p.Project, *, job_id: str) -> dict:
             found = True
     if not found:
         raise p.ProjectError("not_found", "No cancellable active job matches that ID.")
+    with _RENDERS_LOCK:
+        if job_id in _RENDERS:
+            _RENDERS[job_id]["cancel"].set()
+            _RENDERS[job_id].update(status="cancelled", note="Cancelled by user.")
     _save_jobs(proj, jobs)
     _log_event(home, proj, "studio.job_cancel", "ok", f"Cancelled job {job_id}")
     return jobs_list(proj)
+
+
+def _landmarker_bytes() -> bytes:
+    """Signed install first; otherwise the registry-approved task file whose exact sha256 the registry pins."""
+    import reference as ref_mod
+    try:
+        return ref_mod._verified_bundle("mediapipe-face-landmarker", optional=False)
+    except p.ProjectError:
+        pass
+    reg = json.loads((ROOT / "registry" / "models.json").read_text(encoding="utf-8"))
+    entry = next((a for a in reg["artifacts"] if a["id"] == "mediapipe-face-landmarker" and a.get("status") == "approved"), None)
+    if entry is not None:
+        for folder in (Path(os.environ.get("CHEHRA_MODEL_DIR") or mod_mgr.DEFAULT_DEST), ROOT / ".cache" / "downloads"):
+            f = folder / entry["filename"]
+            if f.is_file() and not p.is_link(f) and f.stat().st_size == entry["size"]:
+                blob = f.read_bytes()
+                if hashlib.sha256(blob).hexdigest() == entry["sha256"]:
+                    return blob
+    raise p.ProjectError("model_unverified", "Video tracking needs the approved MediaPipe Face Landmarker. Install it in Model Manager.")
+
+
+def _open_tracker() -> perf.MediaPipeHeadTracker:
+    import reference as ref_mod
+    model = _landmarker_bytes()
+    try:
+        return perf.MediaPipeHeadTracker(model, ref_mod._detector_bytes(model))
+    except ImportError:
+        raise p.ProjectError("runtime_missing", "The reviewed MediaPipe runtime must be installed for video tracking.") from None
+    except (RuntimeError, ValueError, OSError) as exc:
+        raise p.ProjectError("tracker_failed", f"The face tracker could not start: {exc}") from None
+
+
+def _appearance_map(asset: cal.ParametricHeadAsset, tex: tx.Texture) -> ap.AppearanceMap:
+    shape2d = tex.atlas.texels()[0].shape
+    return ap.AppearanceMap(tex, np.full(shape2d, 0.25), np.zeros(shape2d + (2,)), np.ones(shape2d), ap.classify_head_regions(asset))
+
+
+def _drive(
+    asset: cal.ParametricHeadAsset,
+    shape: np.ndarray,
+    app_map: ap.AppearanceMap,
+    mode: str,
+    tracker: perf.MediaPipeHeadTracker,
+    frames: Iterator[tuple[int, float, np.ndarray, np.ndarray]],
+) -> Iterator[tuple[np.ndarray, dict]]:
+    """Track each (index, pts, tracking frame, background) and composite the rig over the background."""
+    intr = None
+    prev_v = prev_ext = prev_bg = prev_comp = None
+    for idx, pts_s, track_rgb, bg in frames:
+        rh, rw = bg.shape[:2]
+        if intr is None:
+            intr = perf.mediapipe_intrinsics(rw, rh)  # pose is resolution-independent: same VFOV at any size
+        obs, det_conf, why = tracker.observe(track_rgb, pts_s)
+        pf = perf.tracked_frame_from_observation(asset, shape, idx, pts_s, obs, det_conf, why)
+        comp_conf = None
+        if pf.locked and not pf.low_confidence:
+            planes, verts = cmp.render_frame_planes(
+                asset, shape, pf, app_map, intr, prev_verts=prev_v, prev_ext=prev_ext, mode=mode  # type: ignore[arg-type]
+            )
+            comp = cmp.composite_frame(bg, planes, pf, sc.SceneProtectionInput(height=rh, width=rw), prev_bg_u8=prev_bg, prev_comp_u8=prev_comp)
+            out_img, fallback, review, reasons, comp_conf = comp.image_srgb_u8, comp.fallback_used, comp.review_required, list(comp.reasons), comp.mean_confidence
+            reasons = ([pf.reason] if pf.reason else []) + reasons
+            prev_v, prev_ext = verts, pf.extrinsics
+        else:  # original frame passes through untouched; nothing is rendered for an untracked face
+            out_img, fallback, review, reasons = bg, True, True, [pf.reason or "Target face not tracked"]
+            prev_v = prev_ext = None
+        prev_bg, prev_comp = bg, out_img
+        yield out_img, {
+            "index": idx,
+            "pts_s": round(pts_s, 4),
+            "yaw_deg": round(obs.yaw_deg, 2) if obs else None,
+            "pitch_deg": round(obs.pitch_deg, 2) if obs else None,
+            "jaw_open": round(obs.jaw_open, 3) if obs else None,
+            "blink": round(0.5 * (obs.blink_left + obs.blink_right), 3) if obs else None,
+            "confidence": pf.confidence,
+            "composite_confidence": comp_conf,
+            "fallback": fallback,
+            "review_required": review,
+            "reason": "; ".join(reasons) if reasons else None,
+        }
 
 
 def process_video(
@@ -706,74 +815,39 @@ def process_video(
 
     asset, shape, tex, _, rig_label = _active_rig(proj)
     policy = masks_get(proj)
+    tracker = _open_tracker()
     job_id = f"run-{uuid.uuid4().hex[:8]}"
     run_dir = proj.root / "renders" / job_id
     run_dir.mkdir(parents=True, exist_ok=True)
 
     pts_used = [float(pts_list[i]) if i < len(pts_list) else float(i / 24.0) for i in range(len(decoded))]
     fps_est = (len(pts_used) - 1) / (pts_used[-1] - pts_used[0]) if len(pts_used) >= 2 and pts_used[-1] > pts_used[0] else 24.0
-    frame_records = []
-    app_map = ap.AppearanceMap(
-        tex,
-        np.full(tex.atlas.texels()[0].shape, 0.25),
-        np.zeros(tex.atlas.texels()[0].shape + (2,)),
-        np.ones(tex.atlas.texels()[0].shape),
-        ap.classify_head_regions(asset),
-    )
     h, w = decoded[0].shape[:2]
     scale = min(1.0, 320.0 / max(w, h))
     rw = max(64, int(round(w * scale)) & ~1)
     rh = max(64, int(round(h * scale)) & ~1)
-    intr = cal.CameraIntrinsics(float(max(rw, rh)), float(max(rw, rh)), rw * 0.5, rh * 0.5, rw, rh)
-    prev_v = None
-    prev_ext = None
-    prev_bg = None
-    prev_comp = None
-    for idx, src_rgb in enumerate(decoded):
-        bg = np.asarray(Image.fromarray(src_rgb).resize((rw, rh), Image.Resampling.BILINEAR), dtype=np.uint8)
-        luma = float(bg.mean()) / 255.0
-        yaw_d = 12.0 * math.sin(2.0 * math.pi * idx / max(len(decoded), 1))
-        ext = _orbital_extrinsics(yaw_d, 0.0, 0.45)
-        jaw_val = round(0.15 + 0.35 * abs(math.sin(idx * 0.45)), 3)
-        n_expr = asset.exprdirs.shape[2]
-        e_vec = np.zeros(n_expr, dtype=np.float64)
-        if n_expr >= 1:
-            e_vec[0] = jaw_val
-        pf = perf.TrackedPerformanceFrame(
-            idx, pts_used[idx], 0, True, False, False, round(min(0.95, 0.65 + 0.3 * luma), 3), ext, e_vec,
-            perf.EyeState(0.0, 0.0, 0.0, 0.0, 0.05),
-            perf.OralCavityState(jaw_val, jaw_val < 0.08, False, False, 0.5, 0.01),
-        )
-        planes, prev_v = cmp.render_frame_planes(
-            asset, shape, pf, app_map, intr, prev_verts=prev_v, prev_ext=prev_ext, mode=policy["mode"]  # type: ignore[arg-type]
-        )
-        prev_ext = ext
-        scene_in = sc.SceneProtectionInput(height=rh, width=rw)
-        comp = cmp.composite_frame(bg, planes, pf, scene_in, prev_bg_u8=prev_bg, prev_comp_u8=prev_comp)
-        out_img = comp.image_srgb_u8
-        prev_bg = bg
-        prev_comp = out_img
-        Image.fromarray(out_img, mode="RGB").save(run_dir / f"frame_{idx:04d}.png", format="PNG")
-        frame_records.append({
-            "index": idx,
-            "pts_s": round(pts_used[idx], 4),
-            "yaw_deg": round(yaw_d, 2),
-            "jaw_open": jaw_val,
-            "confidence": comp.mean_confidence,
-            "fallback": comp.fallback_used,
-            "review_required": comp.review_required,
-            "reason": "; ".join(comp.reasons) if comp.reasons else None,
-        })
+
+    def frames() -> Iterator[tuple[int, float, np.ndarray, np.ndarray]]:
+        for idx, src in enumerate(decoded):  # track on the full decoded frame, render the quick preview small
+            yield idx, pts_used[idx], src, np.asarray(Image.fromarray(src).resize((rw, rh), Image.Resampling.BILINEAR), dtype=np.uint8)
+
+    frame_records = []
+    with tracker:
+        for out_img, rec in _drive(asset, shape, _appearance_map(asset, tex), policy["mode"], tracker, frames()):
+            Image.fromarray(out_img, mode="RGB").save(run_dir / f"frame_{rec['index']:04d}.png", format="PNG")
+            frame_records.append(rec)
+    tracked = sum(1 for r in frame_records if not r["fallback"])
 
     manifest = {
         "job_id": job_id,
         "media_sha256": media_sha256,
         "video_name": row[0],
         "rig_label": rig_label,
-        "tracking_backend": "optical-calibration-proxy",
+        "tracking_backend": perf.TRACKING_BACKEND,
         "width": rw,
         "height": rh,
         "fps": round(float(fps_est), 3),
+        "tracked_frames": tracked,
         "frames": frame_records,
     }
     (run_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -785,14 +859,166 @@ def process_video(
         "status": "completed",
         "device": "CPU Mesh-Texture",
         "progress": 100,
-        "note": f"Rendered {len(decoded)} frames ({rw}x{rh}) via {rig_label}",
+        "note": f"Tracked {tracked}/{len(decoded)} frames ({rw}x{rh}) via {rig_label}",
     })
     _save_jobs(proj, jobs)
     with p.txn(proj.con):
         proj.con.execute("INSERT OR REPLACE INTO meta VALUES('active_timeline_job', ?)", (job_id,))
         p.bump(proj.con)
-    _log_event(home, proj, "studio.process_video", "ok", f"Processed {len(decoded)} frames of {row[0]} -> {job_id}")
+    _log_event(home, proj, "studio.process_video", "ok", f"Processed {len(decoded)} frames of {row[0]} -> {job_id} ({tracked} tracked)")
     return timeline_state(proj)
+
+
+class _StreamedFrames(Sequence):
+    """Lazy frame sequence for export_video_atomic, which slices it one segment at a time, in order."""
+
+    def __init__(self, total: int, source: Iterator[np.ndarray]) -> None:
+        self._total = total
+        self._source = source
+        self._pos = 0
+
+    def __len__(self) -> int:
+        return self._total
+
+    def __getitem__(self, key):  # type: ignore[override]
+        if not isinstance(key, slice):
+            raise TypeError("Streamed frames are only read by segment slices")
+        start, stop, _ = key.indices(self._total)
+        if start != self._pos:
+            raise exp.ExportError("Streamed frames must be read in order")
+        try:
+            out = [next(self._source) for _ in range(stop - start)]
+        except StopIteration:
+            raise exp.ExportError("Driving video ended before its probed frame count") from None
+        self._pos = stop
+        return out
+
+
+def _video_size(path: Path) -> tuple[int, int]:
+    import subprocess
+    proc = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                           "-of", "json", str(path.resolve())], capture_output=True, text=True, timeout=30)
+    try:
+        s = json.loads(proc.stdout or "{}")["streams"][0]
+        return int(s["width"]), int(s["height"])
+    except (KeyError, IndexError, ValueError, TypeError, json.JSONDecodeError):
+        raise p.ProjectError("video_decode_failed", "Could not read the driving video's dimensions.") from None
+
+
+def _export_target(proj: p.Project, rel_path: str, codec: str) -> Path:
+    if not isinstance(rel_path, str) or not rel_path.strip() or "\\" in rel_path or ":" in rel_path or rel_path.startswith("/") or ".." in rel_path.split("/"):
+        raise p.ProjectError("unsafe_path", "Use a safe relative path inside exports/.")
+    clean_parts = [p.safe_name(part) for part in rel_path.strip("/").split("/") if part]
+    if not clean_parts:
+        raise p.ProjectError("unsafe_path", "Invalid relative export path.")
+    exports_root = proj.root / "exports"
+    exports_root.mkdir(parents=True, exist_ok=True)
+    out_file = exports_root.joinpath(*clean_parts)
+    if codec == "prores-mov" and out_file.suffix.lower() != ".mov":
+        out_file = out_file.with_suffix(".mov")
+    elif codec != "prores-mov" and out_file.suffix.lower() != ".mp4":
+        out_file = out_file.with_suffix(".mp4")
+    return out_file
+
+
+def render_full(
+    home: Path,
+    proj: p.Project,
+    *,
+    media_sha256: str,
+    rel_path: str,
+    codec: str = "h264-mp4",
+    height: int = 720,
+    consent_confirmed: bool = False,
+) -> dict:
+    """Start a background render of every frame of the driving video; progress and cancel go through the jobs list."""
+    if consent_confirmed is not True:
+        raise p.ProjectError("consent_required", "Explicit confirmation is required before processing driving video.")
+    if not isinstance(media_sha256, str) or not p.HEX64.match(media_sha256):
+        raise p.ProjectError("invalid_argument", "Invalid media sha256.")
+    if type(height) is not int or not 144 <= height <= 2160:
+        raise p.ProjectError("invalid_argument", "height must be an integer from 144 to 2160.")
+    if codec not in exp.VALID_CODECS:
+        raise p.ProjectError("invalid_argument", f"codec must be one of {exp.VALID_CODECS}.")
+    row = proj.con.execute("SELECT name, kind FROM media WHERE sha256=?", (media_sha256,)).fetchone()
+    if row is None or row[1] != "video":
+        raise p.ProjectError("not_found", "Selected driving video was not found in project media.")
+    with _RENDERS_LOCK:
+        if any(r["status"] in ("queued", "running") for r in _RENDERS.values()):
+            raise p.ProjectError("busy", "A full render is already running. Cancel it or wait for it to finish.")
+    out_file = _export_target(proj, rel_path, codec)
+    vid_path = proj.verified_asset(media_sha256)
+    try:
+        pts = perf.probe_video_pts(vid_path)
+    except perf.PerformanceError as exc:
+        raise p.ProjectError("video_decode_failed", str(exc)) from None
+    src_w, src_h = _video_size(vid_path)
+    # shortcut: assumes no rotation metadata (phone portrait clips may need w/h swapped); add when such clips appear.
+    out_h = min(height, src_h) & ~1
+    out_w = max(2, int(round(src_w * out_h / src_h)) & ~1)
+    try:
+        exp._probe_audio_source(vid_path, "ffprobe")
+        audio: Path | None = vid_path
+    except exp.ExportError:
+        audio = None
+    fps = (len(pts) - 1) / (pts[-1] - pts[0]) if len(pts) >= 2 and pts[-1] > pts[0] else 24.0
+    cfg = exp.ExportConfig(out_file, codec=codec, width=out_w, height=out_h, fps=fps,  # type: ignore[arg-type]
+                           vfr_pts_s=tuple(pts) if len(pts) >= 2 else (), audio_source=audio,
+                           preview_mode=False, segment_frames=30)
+    asset, shape, tex, _, rig_label = _active_rig(proj)
+    mode = masks_get(proj)["mode"]
+    tracker = _open_tracker()
+
+    job_id = f"full-{uuid.uuid4().hex[:8]}"
+    cancel = threading.Event()
+    live = {"status": "running", "progress": 0, "note": f"Rendering {len(pts)} frames at {out_w}x{out_h}", "cancel": cancel}
+    with _RENDERS_LOCK:
+        _RENDERS[job_id] = live
+    jobs = _load_jobs(proj)
+    jobs.append({"job_id": job_id, "kind": "render_full", "stage": f"Full video render ({row[0]})", "status": "running",
+                 "device": "CPU Mesh-Texture", "progress": 0, "note": live["note"],
+                 "output": out_file.relative_to(proj.root).as_posix()})
+    _save_jobs(proj, jobs)
+
+    def update(**kw: object) -> None:
+        with _RENDERS_LOCK:
+            if live["status"] == "running" or kw.get("status") in ("completed", "failed"):
+                live.update(kw)
+
+    def work() -> None:
+        stats = {"tracked": 0, "done": 0}
+
+        def rendered() -> Iterator[np.ndarray]:
+            def frames() -> Iterator[tuple[int, float, np.ndarray, np.ndarray]]:
+                for idx, rgb in enumerate(exp.iter_video_frames(vid_path, out_w, out_h)):
+                    if cancel.is_set():
+                        raise exp.ExportCancelled("Render cancelled")
+                    if idx >= len(pts):
+                        break
+                    yield idx, pts[idx], rgb, rgb
+            for out_img, rec in _drive(asset, shape, _appearance_map(asset, tex), mode, tracker, frames()):
+                stats["done"] += 1
+                stats["tracked"] += 0 if rec["fallback"] else 1
+                update(progress=min(99, int(100 * stats["done"] / len(pts))))
+                yield out_img
+
+        try:
+            with tracker:
+                res = exp.export_video_atomic(_StreamedFrames(len(pts), rendered()), cfg, cancel_event=cancel)
+            note = (f"{res.frame_count} frames, {res.duration_s:.2f}s, audio={'yes' if res.has_audio else 'no'}, "
+                    f"tracked {stats['tracked']}/{len(pts)}, ffprobe verified, {res.encoder_used}")
+            update(status="completed", progress=100, note=note)
+            _log_event(home, proj, "studio.render_full", "ok", f"{job_id} -> {out_file.name}: {note}")
+        except exp.ExportCancelled:
+            update(status="cancelled", note="Cancelled by user.")
+            _log_event(home, proj, "studio.render_full", "cancelled", job_id)
+        except Exception as exc:  # the thread must always leave a terminal state behind
+            update(status="failed", note=ex.redact_secrets(str(exc))[:200])
+            _log_event(home, proj, "studio.render_full", "error", f"{job_id}: {exc}")
+
+    threading.Thread(target=work, name=job_id, daemon=True).start()
+    _log_event(home, proj, "studio.render_full", "started", f"{job_id}: {row[0]} {len(pts)} frames {out_w}x{out_h} rig={rig_label}")
+    return {"job_id": job_id, "frames": len(pts), "width": out_w, "height": out_h, "has_audio": audio is not None, **jobs_list(proj)}
 
 
 def timeline_state(proj: p.Project) -> dict:
@@ -837,20 +1063,9 @@ def export_run(
     preview_mode: bool = True,
     source: str = "orbit",
 ) -> dict:
-    if not isinstance(rel_path, str) or not rel_path.strip() or "\\" in rel_path or ":" in rel_path or rel_path.startswith("/") or ".." in rel_path.split("/"):
-        raise p.ProjectError("unsafe_path", "Use a safe relative path inside exports/.")
-    clean_parts = [p.safe_name(part) for part in rel_path.strip("/").split("/") if part]
-    if not clean_parts:
-        raise p.ProjectError("unsafe_path", "Invalid relative export path.")
     if type(width) is not int or type(height) is not int:
         raise p.ProjectError("invalid_argument", "width and height must be integers.")
-    exports_root = proj.root / "exports"
-    exports_root.mkdir(parents=True, exist_ok=True)
-    out_file = exports_root.joinpath(*clean_parts)
-    if codec == "prores-mov" and out_file.suffix.lower() != ".mov":
-        out_file = out_file.with_suffix(".mov")
-    elif codec != "prores-mov" and out_file.suffix.lower() != ".mp4":
-        out_file = out_file.with_suffix(".mp4")
+    out_file = _export_target(proj, rel_path, codec)
 
     w = max(256, min(1920, width)) & ~1
     h = max(256, min(1080, height)) & ~1

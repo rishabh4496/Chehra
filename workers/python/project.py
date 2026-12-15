@@ -1040,6 +1040,10 @@ class Service:
         import studio_ops
         return studio_ops.process_video(self.home, self._need(), media_sha256=media_sha256, max_frames=max_frames, consent_confirmed=consent_confirmed)
 
+    def op_studio_render_full(self, media_sha256, rel_path, codec="h264-mp4", height=720, consent_confirmed=False) -> dict:
+        import studio_ops
+        return studio_ops.render_full(self.home, self._need(), media_sha256=media_sha256, rel_path=rel_path, codec=codec, height=height, consent_confirmed=consent_confirmed)
+
     def op_studio_timeline_state(self) -> dict:
         import studio_ops
         return studio_ops.timeline_state(self._need())

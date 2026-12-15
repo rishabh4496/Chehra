@@ -159,14 +159,26 @@ class StudioIntegrationTests(unittest.TestCase):
                 page.fill("#export-path", "../escape.mp4")
                 page.get_by_role("alert").filter(has_text="Unsafe path rejected").wait_for()
                 page.fill("#export-path", "timeline_render.mp4")
+                self.assertEqual(page.locator("#export-source").input_value(), "full")
+                page.select_option("#export-source", "timeline")
                 page.get_by_role("button", name="Render Video").click()
                 page.get_by_text("ffprobe=true", exact=False).wait_for(timeout=30000)
                 page.get_by_text("timeline_render.mp4", exact=False).first.wait_for()
                 self.assertTrue((self.parent / "studio_e2e.chehra" / "exports" / "timeline_render.mp4").is_file())
 
-                # The standalone Render view defaults to the previewed video
+                # Full video: every frame, streamed in the background with progress via the jobs list
+                page.select_option("#export-source", "full")
+                page.fill("#export-path", "full_render.mp4")
+                self.assertTrue(page.get_by_role("button", name="Render Full Video").is_disabled())
+                page.get_by_role("checkbox", name="with the whole video", exact=False).check()
+                page.get_by_role("button", name="Render Full Video").click()
+                page.get_by_text("ffprobe verified", exact=False).wait_for(timeout=60000)
+                page.get_by_text("full_render.mp4", exact=False).first.wait_for()
+                self.assertTrue((self.parent / "studio_e2e.chehra" / "exports" / "full_render.mp4").is_file())
+
+                # The standalone Render view defaults to the full video
                 page.get_by_role("button", name="Render", exact=True).click()
-                self.assertEqual(page.locator("#export-source").input_value(), "timeline")
+                self.assertEqual(page.locator("#export-source").input_value(), "full")
 
                 # 7. Jobs & Queue: verify live job records appear
                 page.get_by_role("button", name="Jobs & Queue", exact=True).click()

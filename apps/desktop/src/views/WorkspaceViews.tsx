@@ -923,7 +923,7 @@ export function TimelineView(props: WorkspaceSharedProps & { embedded?: boolean;
     rig_label: string;
     tracking_backend: string;
     fps: number;
-    frames: { index: number; pts_s: number; yaw_deg: number; jaw_open: number; confidence: number; fallback: boolean; reason: string | null }[];
+    frames: { index: number; pts_s: number; yaw_deg: number | null; jaw_open: number | null; confidence: number; fallback: boolean; reason: string | null }[];
   } | null>(null);
   const [scrubIdx, setScrubIdx] = useState(0);
   const [frameImgUrl, setFrameImgUrl] = useState<string | null>(null);
@@ -1000,12 +1000,11 @@ export function TimelineView(props: WorkspaceSharedProps & { embedded?: boolean;
                   <option value={60}>First 60 frames (longest available)</option>
                 </select>
               </div>
-              <div className="alert alert-warning" role="note">
-                <span>
-                  <strong>Preview build:</strong> only the first {previewFrames} frames are processed, at up to 320&nbsp;px. Head
-                  turn and mouth movement are simulated in this build, not tracked from the video.
-                </span>
-              </div>
+              <p className="field-hint" role="note">
+                Quick check: only the first {previewFrames} frames are tracked and shown, at up to 320&nbsp;px. Head pose, jaw and
+                blinks are tracked from the video; frames where no face is found keep the original picture. Render the full
+                video in the next step.
+              </p>
               <label>
                 <input type="checkbox" checked={videoConsent} onChange={(e) => setVideoConsent(e.target.checked)} /> I confirm authorization to drive this project&apos;s active identity with the selected footage.
               </label>
@@ -1064,7 +1063,7 @@ export function TimelineView(props: WorkspaceSharedProps & { embedded?: boolean;
               <Button size="sm" onClick={() => { setPlaying(false); setScrubIdx((i) => Math.min(activeRun.frames.length - 1, i + 1)); }}>+1 Frame</Button>
               {curFrame && (
                 <span className="field-hint mono">
-                  PTS {curFrame.pts_s}s · Yaw {curFrame.yaw_deg}° · Jaw {curFrame.jaw_open} · Conf {curFrame.confidence}
+                  PTS {curFrame.pts_s}s · {curFrame.yaw_deg === null ? "No face" : `Yaw ${curFrame.yaw_deg}° · Jaw ${curFrame.jaw_open}`} · Conf {curFrame.confidence}
                   {curFrame.reason ? ` · Review: ${curFrame.reason}` : ""}
                 </span>
               )}
@@ -1816,7 +1815,10 @@ function DiagnosticsLogPanel({ available }: { available: boolean }) {
 /* 10. Export */
 export function ExportView(props: WorkspaceSharedProps & { embedded?: boolean }) {
   const [codec, setCodec] = useState("h264-mp4");
-  const [exportSource, setExportSource] = useState<"orbit" | "timeline">("timeline");
+  const [exportSource, setExportSource] = useState<"full" | "orbit" | "timeline">("full");
+  const [drivingVideo, setDrivingVideo] = useState<{ sha256: string; name: string } | null>(null);
+  const [fullConsent, setFullConsent] = useState(false);
+  const [renderJob, setRenderJob] = useState<{ job_id: string; status: string; progress: number; note: string; output?: string } | null>(null);
   const [resolution, setResolution] = useState("1280x720");
   const [outputPath, setOutputPath] = useState("my_render.mp4");
   const [exportBusy, setExportBusy] = useState(false);
@@ -1829,8 +1831,56 @@ export function ExportView(props: WorkspaceSharedProps & { embedded?: boolean })
   const projectPath = props.projects.project?.path ?? "";
   const sep = projectPath.includes("\\") ? "\\" : "/";
 
+  useEffect(() => {
+    if (!realOpen) return;
+    void projectCall<{ active_run: { media_sha256: string; video_name: string } | null }>("studio.timeline_state")
+      .then((res) => setDrivingVideo(res.active_run ? { sha256: res.active_run.media_sha256, name: res.active_run.video_name } : null))
+      .catch(() => setDrivingVideo(null));
+  }, [realOpen]);
+
+  // Full renders run in the background; follow them through the jobs list.
+  const renderJobId = renderJob?.status === "running" ? renderJob.job_id : null;
+  const announce = props.onAnnounce;
+  useEffect(() => {
+    if (!renderJobId) return;
+    const timer = window.setInterval(() => {
+      void projectCall<{ jobs: { job_id: string; status: string; progress: number; note: string; output?: string }[] }>("studio.jobs_list")
+        .then((res) => {
+          const job = res.jobs.find((j) => j.job_id === renderJobId);
+          if (!job) return;
+          setRenderJob(job);
+          if (job.status === "completed") {
+            setExportResult({ output: job.output ?? "", detail: job.note });
+            announce("Full video render complete.");
+          } else if (job.status !== "running") {
+            setExportError(job.status === "cancelled" ? "Render cancelled." : `Render failed: ${job.note}`);
+          }
+        })
+        .catch((e) => setExportError(String(e)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [renderJobId, announce]);
+
+  function runFullRender() {
+    if (!realOpen || hasTraversal || !drivingVideo) return;
+    setExportResult(null);
+    setExportError(null);
+    void projectCall<{ job_id: string; frames: number; width: number; height: number }>("studio.render_full", {
+      media_sha256: drivingVideo.sha256, rel_path: outputPath, codec, height: Number(resolution.split("x")[1]), consent_confirmed: fullConsent,
+    })
+      .then((res) => {
+        setRenderJob({ job_id: res.job_id, status: "running", progress: 0, note: `Rendering ${res.frames} frames at ${res.width}×${res.height}` });
+        props.onAnnounce("Full video render started.");
+      })
+      .catch((e) => setExportError(`Render failed: ${e instanceof Error ? e.message : String(e)}`));
+  }
+
   function runExport() {
     if (!realOpen || hasTraversal) return;
+    if (exportSource === "full") {
+      runFullRender();
+      return;
+    }
     const [wStr, hStr] = resolution.split("x");
     setExportBusy(true);
     setExportResult(null);
@@ -1853,16 +1903,25 @@ export function ExportView(props: WorkspaceSharedProps & { embedded?: boolean })
   const settings = (
     <Card
       title={props.embedded ? "Render settings" : "What to render"}
-      description="Encodes the preview frames to a video file with FFmpeg, keeps the original audio and timing, and checks the result with ffprobe."
+      description="Tracks and composites the video with FFmpeg, keeps the original audio and timing, and checks the result with ffprobe."
     >
-      {!props.embedded && (
-        <div className="field">
-          <label htmlFor="export-source" className="field-label">Source</label>
-          <select id="export-source" className="select" value={exportSource} onChange={(e) => setExportSource(e.target.value as "orbit" | "timeline")}>
-            <option value="timeline">My previewed video (with original audio)</option>
-            <option value="orbit">Turntable of the active face (6 frames)</option>
-          </select>
-        </div>
+      <div className="field">
+        <label htmlFor="export-source" className="field-label">What to render</label>
+        <select id="export-source" className="select" value={exportSource} onChange={(e) => setExportSource(e.target.value as "full" | "orbit" | "timeline")}>
+          <option value="full">Full video (every frame, with original audio)</option>
+          <option value="timeline">Preview frames only (quick check)</option>
+          {!props.embedded && <option value="orbit">Turntable of the active face (6 frames)</option>}
+        </select>
+        {exportSource === "full" && (
+          <span className="field-hint">
+            {drivingVideo ? <>Video: <span className="mono">{drivingVideo.name}</span>. Width follows the video&apos;s shape; never larger than the source.</> : "Generate a preview first to choose the video."}
+          </span>
+        )}
+      </div>
+      {exportSource === "full" && drivingVideo && (
+        <label>
+          <input type="checkbox" checked={fullConsent} onChange={(e) => setFullConsent(e.target.checked)} /> I confirm authorization to drive this project&apos;s active identity with the whole video.
+        </label>
       )}
       <div className="field">
         <label htmlFor="export-codec" className="field-label">Format</label>
@@ -1906,11 +1965,28 @@ export function ExportView(props: WorkspaceSharedProps & { embedded?: boolean })
   const action = (
     <Card title="Render" description="Rendering runs on this computer. Nothing is uploaded.">
       {realOpen ? (
-        <Button variant="primary" disabled={exportBusy || hasTraversal} onClick={runExport}>
-          {exportBusy ? "Rendering…" : "Render Video"}
-        </Button>
+        <div className="row-wrap">
+          <Button
+            variant="primary"
+            disabled={exportBusy || hasTraversal || renderJobId !== null || (exportSource === "full" && (!drivingVideo || !fullConsent))}
+            onClick={runExport}
+          >
+            {exportBusy || renderJobId ? "Rendering…" : exportSource === "full" ? "Render Full Video" : "Render Video"}
+          </Button>
+          {renderJobId && (
+            <Button onClick={() => void projectCall("studio.job_cancel", { job_id: renderJobId }).catch((e) => setExportError(String(e)))}>
+              Cancel
+            </Button>
+          )}
+        </div>
       ) : (
         <DisabledControl label="Render Video" reason="Open a project first (Make a Video → step 1)." />
+      )}
+      {renderJob && renderJob.status === "running" && (
+        <div className="stack-sm" aria-live="polite">
+          <ProgressBar value={renderJob.progress} label="Full video render" />
+          <span className="field-hint">{renderJob.note}</span>
+        </div>
       )}
       {exportError && <p className="disabled-note" role="alert">{exportError}</p>}
       {exportResult && (
