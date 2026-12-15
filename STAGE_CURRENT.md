@@ -1,5 +1,5 @@
 # Stage 09 - Capture quality and coverage planning
 
-Status **AWAITING_REVIEW**. Implementation `cca6dfd` on `stage/09-capture-planning`; stopped for independent review (Sonnet Medium preferred, Codex fallback authorized).
+Status **AWAITING_REVIEW**. Post-review limitation fixes `7607647` committed on `stage/09-capture-planning` in `G:\workspace\Chehra-stage09`; stopped for independent re-review (`Sonnet Medium` preferred, Codex fallback authorized).
 
-Pose bins (yaw, pitch), measured sharpness and exposure, frame-edge occlusion, expression warnings, duplicate counts, actionable rejection reasons, and a coverage planner that asks for missing genuine views first and never counts mirrored (inferred) views as observed. See [evidence.md](docs/stages/09/evidence.md). Stage 10 stays gated.
+Adds verified optional `mediapipe-hand-landmarker` occlusion detection, ARIA accessibility-tree assertions, signed-model E2E smoke pass (Face + Hand landmarkers), and native Tauri launch verification. Real-photograph threshold calibration and glasses/hair occlusion remain documented limits pending private authorized fixtures and approved segmentation weights. See [fix.md](docs/stages/09/fix.md) and [evidence.md](docs/stages/09/evidence.md). Stage 10 stays gated.

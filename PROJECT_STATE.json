@@ -3,7 +3,7 @@
   "stage": "09",
   "status": "AWAITING_REVIEW",
   "review": "PENDING",
-  "commit": "cca6dfde836fc8b1c836c71436ace3a928c9a5eb",
+  "commit": "7607647c15bd027314cc9b66582811354d6ba8a2",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
@@ -27,29 +27,34 @@
   },
   "token_usage": null,
   "worktree": {
-    "owner": "Claude Sonnet 5.5",
+    "owner": "Gemini 4 Hydrogen (High)",
     "path": "G:\\workspace\\Chehra-stage09",
     "branch": "stage/09-capture-planning"
   },
-  "evidence": "docs/stages/09/evidence.md",
+  "evidence": "docs/stages/09/fix.md",
   "reviewer": {
     "preferred": "Sonnet Medium",
     "actual": null,
     "verdict": null
   },
   "validation": {
-    "reference_tests_passed": 34,
-    "project_tests_passed": 36,
+    "reference_tests_passed": 36,
+    "project_tests_passed": 35,
+    "project_tests_skipped": 1,
     "ipc_tests_passed": 12,
     "registry_tests_passed": 31,
     "scheduler_tests_passed": 9,
     "charter_tests_passed": 9,
-    "project_ui_e2e_run": 6,
-    "project_ui_e2e_skipped": 2,
-    "design_e2e_passed": 1,
-    "pinned_runtime_reference_tests_passed": 34,
+    "desktop_rust_tests_passed": 4,
+    "tauri_native_launch_exit_code": 0,
+    "e2e_run": 6,
+    "e2e_skipped": 1,
+    "signed_model_smoke_passed": true,
+    "pinned_runtime_reference_tests_passed": 36,
     "known_angle_grid": "17 yaw x 9 pitch",
     "real_face_run": false,
+    "osv_packages": 459,
+    "osv_findings": 0,
     "exit_code": 0
   },
   "published_baseline": "3334cfb6a9a2cc8656d0557800deb2159bfe7831"
