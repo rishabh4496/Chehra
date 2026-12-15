@@ -1,7 +1,7 @@
-# Stage 04 handoff
+# Stage 05 handoff
 
-Status **COMPLETE** after independent Codex re-review. The corrected GitHub head is `2ba44eeac97c9e17d32a10ccc00e318f1e4b465e`.
+Status **AWAITING_REVIEW**. Preferred independent reviewer Luna 6 XHigh.
 
-- Review and validation are recorded in [re-review.md](docs/stages/04/re-review.md).
-- Local closeout is on `stage/04-review-record` in `G:\workspace\Chehra-stage04-reviewed`. The connector supplied the corrected GitHub blobs because Git could not resolve github.com.
-- Stage owner Sol 6.2 High. The desktop shell diagnostic remains an in-process protocol check.
+- Owner Sol 6.2 High. Worktree `G:\workspace\Chehra-stage05`. Branch `stage/05-hardware-scheduler`. The base is local Stage 04 approval `90fc7477e1ab10b683f678a49fcf3d92526e97ea`, which reviews published head `2ba44eeac97c9e17d32a10ccc00e318f1e4b465e`.
+- Read [evidence.md](docs/stages/05/evidence.md) and [hardware.json](docs/stages/05/hardware.json). Re-run the probe and scheduler suite. Verify that the stage context is closed before retry and that cancellation cannot publish partial output.
+- Stage 03 follow-ups remain open. The scheduler adds no installer caller. Stage 06 remains gated.

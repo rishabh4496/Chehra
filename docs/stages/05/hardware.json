@@ -1,0 +1,78 @@
+{
+  "system": "Windows",
+  "cpu": {
+    "model": "Intel(R) Core(TM) i9-14900K",
+    "logical_processors": 32
+  },
+  "installed_ram_bytes": 34028146688,
+  "disk_bytes": {
+    "total": 461356658688,
+    "free": 145999622144
+  },
+  "nvidia_smi": {
+    "exit_code": 0,
+    "rows_name_driver_total_free_mib": [
+      "NVIDIA GeForce RTX 4070, 621.40, 12282, 10151"
+    ]
+  },
+  "ffmpeg_advertised": {
+    "encoders": {
+      "exit_code": 0,
+      "advertised": [
+        "av1_nvenc",
+        "av1_qsv",
+        "h264_nvenc",
+        "h264_qsv",
+        "hevc_nvenc",
+        "hevc_qsv",
+        "libaom-av1",
+        "libx264",
+        "libx265"
+      ]
+    },
+    "decoders": {
+      "exit_code": 0,
+      "advertised": [
+        "av1",
+        "av1_qsv",
+        "h264",
+        "h264_qsv",
+        "hevc",
+        "hevc_qsv",
+        "libaom-av1",
+        "vp9"
+      ]
+    },
+    "hwaccels": {
+      "exit_code": 0,
+      "advertised": [
+        "amf",
+        "cuda",
+        "d3d11va",
+        "d3d12va",
+        "dxva2",
+        "opencl",
+        "qsv",
+        "vaapi",
+        "vulkan"
+      ]
+    }
+  },
+  "scheduler_sample": {
+    "cuda": {
+      "status": "driver_sample_verified",
+      "reason": null,
+      "device": "NVIDIA GeForce RTX 4070",
+      "free_bytes": 11645485056,
+      "total_bytes": 12878086144
+    },
+    "cpu": "available",
+    "backend": "cuda",
+    "status": "succeeded",
+    "downgrade": null,
+    "failure": null,
+    "sample_verified": true,
+    "pinned_memory": "not_measured",
+    "async_transfer": "not_measured"
+  }
+}

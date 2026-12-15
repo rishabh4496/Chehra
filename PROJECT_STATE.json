@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "stage": "04",
-  "status": "COMPLETE",
-  "review": "APPROVED",
-  "commit": "2ba44eeac97c9e17d32a10ccc00e318f1e4b465e",
+  "stage": "05",
+  "status": "AWAITING_REVIEW",
+  "review": "PENDING",
+  "commit": null,
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
@@ -15,33 +15,34 @@
     "scope": "All stages when the specified reviewer is unavailable",
     "authorization": "Project owner instruction"
   },
-  "next_stage": "05",
-  "advance_allowed": true,
-  "review_record": "docs/stages/04/re-review.md",
+  "next_stage": "06",
+  "advance_allowed": false,
+  "review_record": null,
   "previous_stage": {
-    "stage": "03",
-    "commit": "9e724c5f7844bf0ca70ae1f8eaceb685fa5eaab5",
-    "closure_commit": "9b25208463b4f4ff90cba936ab6bb7bc5d7d91fd",
+    "stage": "04",
+    "commit": "2ba44eeac97c9e17d32a10ccc00e318f1e4b465e",
+    "closure_commit": "90fc7477e1ab10b683f678a49fcf3d92526e97ea",
     "review": "APPROVED",
-    "review_record": "docs/stages/03/review.md"
+    "review_record": "docs/stages/04/re-review.md"
   },
   "token_usage": null,
   "worktree": {
     "owner": "Sol 6.2 High",
-    "path": "G:\\workspace\\Chehra-stage04-reviewed",
-    "branch": "stage/04-review-record"
+    "path": "G:\\workspace\\Chehra-stage05",
+    "branch": "stage/05-hardware-scheduler"
   },
-  "evidence": "docs/stages/04/fix.md",
+  "evidence": "docs/stages/05/evidence.md",
+  "validation": {
+    "hardware_probe": "docs/stages/05/hardware.json",
+    "scheduler_tests_passed": 9,
+    "ipc_tests_passed": 7,
+    "registry_tests_passed": 27,
+    "charter_tests_passed": 9,
+    "exit_code": 0
+  },
   "reviewer": {
-    "preferred": "Sonnet Medium",
-    "actual": "Independent Codex GPT-6.2 Sol agent",
-    "verdict": "APPROVE",
-    "previous": "CHANGES_REQUIRED at f89f23f (docs/stages/04/review.md)",
-    "preferred_unavailable": "Sonnet correction author could not re-review independently and no separate Sonnet session was available"
-  },
-  "ci": {
-    "run": "https://github.com/rishabh4496/Chehra/actions/runs/49516803748",
-    "commit": "4f6d131",
-    "conclusion": "success"
+    "preferred": "Luna 6 XHigh",
+    "actual": null,
+    "verdict": null
   }
 }

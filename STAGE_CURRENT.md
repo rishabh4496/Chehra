@@ -1,3 +1,5 @@
-# Stage 04 - Repository and CI foundation
+# Stage 05 - Hardware detection and scheduler
 
-Status **COMPLETE**. The corrected desktop build, dependency scan and IPC acceptance checks passed. See the [independent re-review](docs/stages/04/re-review.md). Stage 05 may begin.
+Status **AWAITING_REVIEW**. Stage 04 approval is recorded in [re-review.md](docs/stages/04/re-review.md).
+
+Run `python -B -m workers.python.hardware` to probe the host and execute a small scheduler diagnostic. Run `python -B -m unittest discover -s tests/scheduler -v` for queue, budget, cancellation and OOM recovery validation. The [evidence](docs/stages/05/evidence.md) describes the verified backends and limits. Stage 06 requires independent approval.
