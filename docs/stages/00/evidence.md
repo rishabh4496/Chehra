@@ -1,5 +1,11 @@
 # Stage 00 evidence
 
+## Commit verified
+
+`git log` and `git show --stat` verified Stage 00 commit `b11aa3495eadd6dc5fdf38652b6bd493979644bd` on `main`. It contains 21 charter files. The master playbook remained untracked. The earlier Git write failures below are historical. The [independent review](review.md) approved the charter after eight tests passed on an export of the exact commit.
+
+After recording approval, the workspace charter tests passed again with exit 0. The follow-up staging attempt exited 128 because the managed workspace denied `.git/index.lock`. The approval record and status updates remain in the working tree.
+
 Date 2026-12-15. Git initialized. Stage commit blocked by Git index permissions. Independent review pending.
 
 The GitHub connector authenticated as the project owner. No installed repository named Chehra was found. GitHub app permissions do not control the local workspace sandbox. The local bootstrap script `scripts/initialize_git.ps1` is provided for execution in the user's terminal.
