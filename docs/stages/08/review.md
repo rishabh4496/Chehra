@@ -50,3 +50,9 @@ Strengths: ffmpeg is called with a protocol and format whitelist, no stdin, a ti
 ## Not verified by this review
 
 No real face, detector, GPU, native Tauri window, GitHub Actions run or screen reader. Token totals are unavailable (`null`).
+
+## Follow-up: finding 2 tests added (reviewer, not the implementer)
+
+`tests/reference/test_detector_logic.py` (12 tests, `python -B -m unittest discover -s tests/reference`: 17 OK, exit 0). It covers `_face_item` (yaw sign and magnitude from a known rotation matrix, unavailable or degenerate matrices, blur, exposure and crop-size rejections, non-finite landmarks, box clamping, landmark-confidence mean), the five angle-bin boundaries, and the `analyze`/`detail`/`review` flow against a fake MediaPipe module (review gating, no-face rejection, original hash unchanged, repeat analysis refused, unverified model blocks analysis). No production code changed.
+
+This tests the code's own convention only: that a positive matrix rotation maps to "right" is still unverified on a real face (finding 4). Findings 1, 3 and 5-9 are unchanged and the verdict stays CHANGES REQUIRED.
