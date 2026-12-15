@@ -7,3 +7,5 @@
 - Read [evidence](docs/stages/04/evidence.md) and [dependency audit](docs/stages/04/dependencies.md). Rust and Python IPC tests pass locally.
 - Resolve and review the desktop npm and Tauri Cargo lockfiles on a host with registry access. Run the complete clean-clone build and Windows CI, including the OSV and secret scans. Record results and obtain independent approval.
 - Stage 03 carried forward signed-by-default library loading before an in-app installer caller, rollback protection by Stage 36 and ZIP prefix rejection. This stage adds no installer caller.
+
+Implementation commit `10490975cc745cc9610e9fbd35e9387930e587b9` contains the blocked work for review.
