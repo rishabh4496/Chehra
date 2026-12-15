@@ -149,18 +149,19 @@ class Texture:
     gains: np.ndarray        # (V, 3) exposure gain applied to each view, relative to the best-covered genuine view
 
 
-def fuse_texture(asset: cal.ParametricHeadAsset, shape: np.ndarray, views: Sequence[FusionView],
-                 atlas_size: int = 1024, depth_tolerance_m: float = 0.002) -> Texture:
-    """Fuse views into the atlas with z-buffer visibility, foreshortening weights and per-view exposure gains."""
+def sample_views_on_atlas(
+    asset: cal.ParametricHeadAsset,
+    shape: np.ndarray,
+    views: Sequence[FusionView],
+    atlas: Atlas,
+    tf: np.ndarray,
+    tb: np.ndarray,
+    depth_tolerance_m: float = 0.002,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Sample views onto atlas texels; returns (samples, weights, world_view_dirs)."""
     if not views:
-        raise cal.CalibrationError("Texture fusion needs at least one view")
-    if not any(v.genuine for v in views):
-        raise cal.CalibrationError("Texture fusion needs at least one genuine view")
-    atlas = Atlas.for_faces(len(asset.faces), atlas_size)
-    texel_face, texel_bary = atlas.texels()
-    used = texel_face >= 0
-    tf, tb = texel_face[used], texel_bary[used]
-    samples, weights = [], []
+        raise cal.CalibrationError("View sampling needs at least one view")
+    samples, weights, view_dirs = [], [], []
     for view in views:
         img = np.asarray(view.image_rgb)
         if img.shape != (view.intrinsics.height, view.intrinsics.width, 3) or img.dtype != np.uint8:
@@ -173,8 +174,12 @@ def fuse_texture(asset: cal.ParametricHeadAsset, shape: np.ndarray, views: Seque
         cam = points @ rot.T + view.extrinsics.tvec
         uv, z, ok = cal.project_points(points, view.intrinsics, view.extrinsics)
         normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) @ rot.T
-        cos = np.sum(normal / np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
-                     * -cam / np.linalg.norm(cam, axis=1, keepdims=True), axis=1)
+        n_norm = np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+        c_norm = np.maximum(np.linalg.norm(cam, axis=1, keepdims=True), 1e-12)
+        cos = np.sum((normal / n_norm) * (-cam / c_norm), axis=1)
+        cam_pos_world = -rot.T @ view.extrinsics.tvec
+        w_dir = cam_pos_world[None, :] - points
+        w_unit = w_dir / np.maximum(np.linalg.norm(w_dir, axis=1, keepdims=True), 1e-12)
         px, py = np.round(uv[:, 0]).astype(np.int64), np.round(uv[:, 1]).astype(np.int64)
         inb = ok & (px >= 0) & (px < view.intrinsics.width) & (py >= 0) & (py < view.intrinsics.height)
         vis = np.zeros(len(tf), dtype=bool)
@@ -188,16 +193,43 @@ def fuse_texture(asset: cal.ParametricHeadAsset, shape: np.ndarray, views: Seque
         # Ignore background corners of the bilinear footprint and downweight partial coverage.
         samples.append((sample[:, :3] / np.maximum(coverage, 1e-12)[:, None]).astype(np.float32))
         weights.append(np.where(vis & (cos > cal.MIN_VISIBLE_COS), cos * coverage, 0.0))
-    samples, weights = np.stack(samples), np.stack(weights)  # (V, T, 3), (V, T)
-    genuine = np.array([v.genuine for v in views])
+        view_dirs.append(w_unit.astype(np.float32))
+    return np.stack(samples), np.stack(weights), np.stack(view_dirs)
 
-    # Exposure: scale each view to the best-covered genuine view, by the median ratio over texels both saw.
+
+def estimate_exposure_gains(samples: np.ndarray, weights: np.ndarray, genuine: np.ndarray) -> np.ndarray:
+    """Scale each view to the best-covered genuine view by median ratio over shared texels."""
     ref = int(np.argmax(np.where(genuine, weights.sum(axis=1), -1.0)))
-    gains = np.ones((len(views), 3))
-    for i in range(len(views)):
+    gains = np.ones((len(samples), 3))
+    for i in range(len(samples)):
         both = (weights[i] > 0) & (weights[ref] > 0) & (samples[i] > 1e-4).all(axis=1)  # shortcut: one global gain per view, upgrade to spatial gain if lighting varies across the face
         if i != ref and both.sum() >= 50:
             gains[i] = np.clip(np.median(samples[ref][both] / samples[i][both], axis=0), 0.25, 4.0)
+    return gains
+
+
+def clamped_atlas_coords(atlas: Atlas, face_ids: np.ndarray, bary: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Clamped texel coordinates inside each face's square so bilinear lookup never bleeds neighbors."""
+    x, y = atlas.lookup(face_ids, bary)
+    r, c = np.divmod(face_ids, atlas.cols)
+    cell = atlas.cell
+    return np.clip(x, c * cell, c * cell + cell - 1), np.clip(y, r * cell, r * cell + cell - 1)
+
+
+def fuse_texture(asset: cal.ParametricHeadAsset, shape: np.ndarray, views: Sequence[FusionView],
+                 atlas_size: int = 1024, depth_tolerance_m: float = 0.002) -> Texture:
+    """Fuse views into the atlas with z-buffer visibility, foreshortening weights and per-view exposure gains."""
+    if not views:
+        raise cal.CalibrationError("Texture fusion needs at least one view")
+    if not any(v.genuine for v in views):
+        raise cal.CalibrationError("Texture fusion needs at least one genuine view")
+    atlas = Atlas.for_faces(len(asset.faces), atlas_size)
+    texel_face, texel_bary = atlas.texels()
+    used = texel_face >= 0
+    tf, tb = texel_face[used], texel_bary[used]
+    samples, weights, _ = sample_views_on_atlas(asset, shape, views, atlas, tf, tb, depth_tolerance_m)
+    genuine = np.array([v.genuine for v in views])
+    gains = estimate_exposure_gains(samples, weights, genuine)
     samples = samples * gains[:, None, :]
 
     def blend(mask):
@@ -231,12 +263,7 @@ def render(asset: cal.ParametricHeadAsset, shape: np.ndarray, expression: np.nda
     hit = face_id >= 0
     rgb = np.zeros((intr.height, intr.width, 3))
     conf = np.zeros((intr.height, intr.width))
-    x, y = texture.atlas.lookup(face_id[hit], bary[hit])
-    r, c = np.divmod(face_id[hit], texture.atlas.cols)
-    cell = texture.atlas.cell
-    # Clamp inside the face's own square so bilinear lookups never blend a neighbouring face.
-    x = np.clip(x, c * cell, c * cell + cell - 1)
-    y = np.clip(y, r * cell, r * cell + cell - 1)
+    x, y = clamped_atlas_coords(texture.atlas, face_id[hit], bary[hit])
     rgb[hit] = bilinear(texture.color, x, y)
     conf[hit] = bilinear(texture.confidence[..., None], x, y)[:, 0]
     return {"rgb": rgb, "alpha": hit.astype(np.float64), "depth": np.where(hit, depth, 0.0), "confidence": conf}
