@@ -17,3 +17,5 @@ Fourth review (fresh-context Claude subagent) returned CHANGES REQUIRED: [review
 Fixes for the fourth review are in; a reviewer other than Claude Opus 5.5 must check them. Stage 11 stays gated.
 
 Fifth review returned APPROVED WITH LIMITATIONS (same family as the fix author): [review-5.md](docs/stages/10/review-5.md). Stage 11 stays gated.
+
+Owner accepted the fifth review on 2026-12-16. Only the release signing identity blocks Stage 10.

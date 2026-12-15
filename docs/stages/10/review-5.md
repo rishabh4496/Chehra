@@ -31,3 +31,7 @@ Suites on system Python: calibration 32 ran (3 skipped), reference 36, project 3
 ## Not verified
 
 Release signing identity, a real network install, concurrent installs, the project suite's junction cases on an unrestricted runner, GitHub Actions, other subjects, metric 3D accuracy.
+
+## Owner acceptance (2026-12-16)
+
+The owner was told this review is same-family with the fix author and answered "Yes, accept". The review counts as Stage 10's independent review with its limitations. The release signing identity remains the only blocker; Stage 11 stays gated until it is provisioned.

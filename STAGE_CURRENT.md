@@ -16,3 +16,5 @@ Fourth review: **CHANGES REQUIRED**. The fitted-vs-template comparison used diff
 Fourth-review fixes in: shared normalizer, leak-free init, yaw buffer, quarantine message. Real held-out NME 0.0794/0.0854 vs template 0.0821/0.0926 (12.8/12.4 px vs 13.3/13.4 px). Awaiting a reviewer other than Claude Opus 5.5.
 
 Fifth review (fresh-context Claude subagent, same family as the fix author): **APPROVED WITH LIMITATIONS** for code and evidence. See [review-5.md](docs/stages/10/review-5.md). Stage 10 stays BLOCKED on the release signing identity and on acceptance of a same-family review.
+
+The owner accepted the fifth review on 2026-12-16. The only remaining blocker is the release signing identity.

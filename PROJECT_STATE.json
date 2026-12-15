@@ -2,7 +2,7 @@
   "schema_version": 1,
   "stage": "10",
   "status": "BLOCKED",
-  "review": "PENDING",
+  "review": "APPROVED",
   "commit": "566b16b48f346cf64e115642b58783f891b362d5",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
@@ -10,8 +10,7 @@
     "revision": "2.0"
   },
   "blockers": [
-    "Trusted release signing identity and deployment allowlist not provisioned.",
-    "Fifth review (APPROVED WITH LIMITATIONS) is same-family with the fix author; needs a different reviewer or the owner's explicit acceptance, as for Stage 09."
+    "Trusted release signing identity and deployment allowlist not provisioned."
   ],
   "review_policy": {
     "codex_fallback_authorized": true,
@@ -65,7 +64,8 @@
         "566b16b",
         "49eb0ed",
         "2770775"
-      ]
+      ],
+      "owner_acceptance": "Owner accepted this same-family review on 2026-12-16 (\"Yes, accept\")."
     }
   },
   "validation": {
