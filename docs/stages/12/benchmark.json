@@ -1,0 +1,27 @@
+{
+  "mesh": {
+    "vertices": 5023,
+    "faces": 9976
+  },
+  "frame": [
+    480,
+    854
+  ],
+  "atlas_size": 1000,
+  "texels": 997600,
+  "genuine_fraction": 0.589,
+  "render_9_training_views_seconds": 2.91,
+  "fuse_seconds": 6.33,
+  "orbit_12_frames_seconds": 2.6,
+  "gains_relative_error_max": 0.0005,
+  "held_out_yaw_-50": {
+    "psnr_db": 41.16,
+    "scored_pixels": 154707,
+    "render_seconds": 0.27
+  },
+  "held_out_yaw_30": {
+    "psnr_db": 40.94,
+    "scored_pixels": 149357,
+    "render_seconds": 0.29
+  }
+}

@@ -1,3 +1,4 @@
+import contextlib
 import copy
 import hashlib
 import io
@@ -8,6 +9,7 @@ import tempfile
 import threading
 import unittest
 import zipfile
+from unittest import mock
 from collections import namedtuple
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -225,6 +227,47 @@ class VerifierTests(unittest.TestCase):
             models.import_file(self.registry, source / "unknown.bin", self.dest)
         self.assertEqual(self.leftovers(), ["good.task"])
         self.assertEqual(self.server.requests, [])
+
+    def test_local_only_requires_pinned_offline_import(self):
+        local = dict(self.good(), distribution="local-only", source_url=None)
+        models.validate({"registry_version": "test", "artifacts": [local]})
+        with self.assertRaisesRegex(models.VerificationError, "offline"):
+            models.install(local, self.dest)
+        source = Path(tempfile.mkdtemp()) / "source.task"
+        self.addCleanup(lambda: __import__("shutil").rmtree(source.parent, ignore_errors=True))
+        source.write_bytes(GOOD)
+        registry = {"registry_version": "test", "artifacts": [local]}
+        self.assertEqual(models.import_file(registry, source, self.dest)[1], "installed")
+        self.assertEqual(models.install(local, self.dest), "present")
+        self.assertEqual(self.server.requests, [])
+        local["source_url"] = "https://example.com/model.task"
+        with self.assertRaisesRegex(models.RegistryError, "local-only"):
+            models.validate(registry)
+
+    def test_install_all_skips_absent_local_only_entries(self):
+        local = dict(entry("local", OTHER, None), distribution="local-only")
+        registry = models.validate({"registry_version": "test", "artifacts": [self.good(), local]})
+        out = io.StringIO()
+        with mock.patch.object(models, "load", return_value=registry), contextlib.redirect_stdout(out):
+            code = models.main(["install", "--dest", str(self.dest)])
+        self.assertEqual(code, 0)
+        self.assertIn("local: local-only, not downloaded", out.getvalue())
+        self.assertEqual([p for p, _ in self.server.requests], ["/good"])
+        self.assertEqual(self.leftovers(), ["good.task"])
+        with mock.patch.object(models, "load", return_value=registry), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(models.main(["install", "local", "--dest", str(self.dest)]), 1)  # an explicit id still refuses to download
+        self.assertEqual([p for p, _ in self.server.requests], ["/good"])
+        (self.dest / "local.task").write_bytes(b"corrupt")  # a corrupt local file is quarantined and the user is told
+        out = io.StringIO()
+        with mock.patch.object(models, "load", return_value=registry), contextlib.redirect_stdout(out):
+            self.assertEqual(models.main(["install", "--dest", str(self.dest)]), 0)
+        self.assertIn("failed verification and was quarantined", out.getvalue())
+        self.assertFalse((self.dest / "local.task").exists())
+        (self.dest / "local.task").write_bytes(b"corrupt")  # an explicit id fails and says so too
+        err = io.StringIO()
+        with mock.patch.object(models, "load", return_value=registry), contextlib.redirect_stderr(err):
+            self.assertEqual(models.main(["install", "local", "--dest", str(self.dest)]), 1)
+        self.assertIn("failed verification and was quarantined", err.getvalue())
 
     def test_validation_rejects_unsafe_approvals(self):
         base = self.good()

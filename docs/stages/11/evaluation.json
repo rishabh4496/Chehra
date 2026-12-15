@@ -1,0 +1,279 @@
+{
+  "decoded_frames": 12,
+  "distinct_single_face_samples": 12,
+  "train": [
+    {
+      "sample_index": 8,
+      "yaw_deg": -1.1
+    },
+    {
+      "sample_index": 7,
+      "yaw_deg": -1.2
+    },
+    {
+      "sample_index": 10,
+      "yaw_deg": -3.6
+    },
+    {
+      "sample_index": 9,
+      "yaw_deg": 6.3
+    },
+    {
+      "sample_index": 0,
+      "yaw_deg": -21.8
+    },
+    {
+      "sample_index": 11,
+      "yaw_deg": -25.2
+    },
+    {
+      "sample_index": 6,
+      "yaw_deg": -26.2
+    },
+    {
+      "sample_index": 1,
+      "yaw_deg": -40.7
+    },
+    {
+      "sample_index": 5,
+      "yaw_deg": -40.8
+    }
+  ],
+  "buffer_views_excluded": 1,
+  "train_yaw_span_deg": 47.1,
+  "runs": [
+    {
+      "components": {
+        "shape": 10,
+        "expression": 6
+      },
+      "shape_coefficient_norm": 9.727858851807207,
+      "train_inlier_residual_nme_2d_iod": 0.029180937319145075,
+      "train_rejected": 92,
+      "train_termination": "iteration_limit",
+      "train_hidden_landmarks": 64,
+      "train_residual_sigma_px": 3.3694297818016135,
+      "shape_std_mean": 1.13320072267133,
+      "region_uncertainty": {
+        "brows": {
+          "vertices": 149,
+          "mean_std_mm": 2.559,
+          "p95_std_mm": 2.993
+        },
+        "eyes": {
+          "vertices": 1926,
+          "mean_std_mm": 2.026,
+          "p95_std_mm": 2.35
+        },
+        "mouth": {
+          "vertices": 425,
+          "mean_std_mm": 2.937,
+          "p95_std_mm": 3.829
+        },
+        "nose": {
+          "vertices": 446,
+          "mean_std_mm": 2.376,
+          "p95_std_mm": 2.603
+        },
+        "unconstrained": {
+          "vertices": 2077,
+          "mean_std_mm": 6.265,
+          "p95_std_mm": 17.75
+        }
+      },
+      "held_out": [
+        {
+          "sample_index": 3,
+          "yaw_deg": -46.8,
+          "pitch_deg": 4.7,
+          "held_out_nme": 0.07416658010159682,
+          "held_out_mean_px": 13.832421211118618,
+          "template_baseline_nme": 0.07102101401251772,
+          "template_baseline_mean_px": 13.245758120654555,
+          "normalizer_px": 186.50477333821144,
+          "scored_landmarks": 51,
+          "terminations": [
+            "iteration_limit",
+            "converged"
+          ],
+          "template_terminations": [
+            "iteration_limit",
+            "converged"
+          ],
+          "uncertainty_calibration": {
+            "error_to_predicted_ratio": 5.036438995162079,
+            "coverage_95": 0.6078431372549019,
+            "predicted_rms_px": 7.8619619384702215
+          }
+        },
+        {
+          "sample_index": 4,
+          "yaw_deg": -50.7,
+          "pitch_deg": 5.6,
+          "held_out_nme": 0.07781157044889433,
+          "held_out_mean_px": 13.390622101956936,
+          "template_baseline_nme": 0.08005529853407968,
+          "template_baseline_mean_px": 13.776746102731314,
+          "normalizer_px": 172.09037196790328,
+          "scored_landmarks": 51,
+          "terminations": [
+            "iteration_limit",
+            "converged"
+          ],
+          "template_terminations": [
+            "converged",
+            "converged"
+          ],
+          "uncertainty_calibration": {
+            "error_to_predicted_ratio": 4.558509590807732,
+            "coverage_95": 0.6078431372549019,
+            "predicted_rms_px": 7.811577677300936
+          }
+        }
+      ],
+      "mean_held_out_nme": 0.07598907527524558,
+      "mean_template_baseline_nme": 0.0755381562732987
+    },
+    {
+      "components": {
+        "shape": 50,
+        "expression": 10
+      },
+      "shape_coefficient_norm": 87.25621573440556,
+      "train_inlier_residual_nme_2d_iod": 0.018564055258752644,
+      "train_rejected": 24,
+      "train_termination": "iteration_limit",
+      "train_hidden_landmarks": 58,
+      "train_residual_sigma_px": 2.553024485719739,
+      "shape_std_mean": 3.7284639212354382,
+      "region_uncertainty": {
+        "brows": {
+          "vertices": 149,
+          "mean_std_mm": 5.377,
+          "p95_std_mm": 6.0
+        },
+        "eyes": {
+          "vertices": 1926,
+          "mean_std_mm": 5.331,
+          "p95_std_mm": 5.884
+        },
+        "mouth": {
+          "vertices": 439,
+          "mean_std_mm": 6.333,
+          "p95_std_mm": 7.418
+        },
+        "nose": {
+          "vertices": 446,
+          "mean_std_mm": 5.697,
+          "p95_std_mm": 6.102
+        },
+        "unconstrained": {
+          "vertices": 2063,
+          "mean_std_mm": 19.774,
+          "p95_std_mm": 39.466
+        }
+      },
+      "held_out": [
+        {
+          "sample_index": 3,
+          "yaw_deg": -46.8,
+          "pitch_deg": 4.7,
+          "held_out_nme": 0.049813739411455595,
+          "held_out_mean_px": 8.526750723677129,
+          "template_baseline_nme": 0.08305738055808366,
+          "template_baseline_mean_px": 14.217153503185921,
+          "normalizer_px": 171.1726689146377,
+          "scored_landmarks": 51,
+          "terminations": [
+            "converged",
+            "converged"
+          ],
+          "template_terminations": [
+            "converged",
+            "converged"
+          ],
+          "uncertainty_calibration": {
+            "error_to_predicted_ratio": 1.131686993410784,
+            "coverage_95": 0.8823529411764706,
+            "predicted_rms_px": 12.266764474995716
+          }
+        },
+        {
+          "sample_index": 4,
+          "yaw_deg": -50.7,
+          "pitch_deg": 5.6,
+          "held_out_nme": 0.05185723511327796,
+          "held_out_mean_px": 7.947189211595081,
+          "template_baseline_nme": 0.08514337786848757,
+          "template_baseline_mean_px": 13.048334192077904,
+          "normalizer_px": 153.25130995193024,
+          "scored_landmarks": 51,
+          "terminations": [
+            "converged",
+            "converged"
+          ],
+          "template_terminations": [
+            "iteration_limit",
+            "converged"
+          ],
+          "uncertainty_calibration": {
+            "error_to_predicted_ratio": 0.7322118936729638,
+            "coverage_95": 0.9215686274509803,
+            "predicted_rms_px": 12.461652564782804
+          }
+        }
+      ],
+      "mean_held_out_nme": 0.05083548726236678,
+      "mean_template_baseline_nme": 0.08410037921328561
+    }
+  ],
+  "protocol": "Hold out the two most turned views and drop training views within 5 degrees of them. Every camera starts from a weak-perspective pose solved from the landmarks it is fitted on. For each held-out view, fit pose and expression on half of its landmarks with the shape frozen and score the other half, then swap halves, so no scored landmark reaches the fit or its initialization. Fitted and template errors share one normalizer per view: the template head's eye-corner distance projected at the head origin's depth from the template fit, so it does not shrink with yaw and does not depend on the shape scored.",
+  "intrinsics": "fixed heuristic",
+  "head_sha256": "3479d07e567c1e9b44ccc435f4505e0f1276c81f6e72cba775be2499ddfb9575",
+  "task_sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+  "consent": "owner-confirmed local fitting and evaluation",
+  "video_hash_record": "Retained in private local consent record",
+  "diagnostics": {
+    "note": "Uncommitted patches applied to this commit's code; not used to choose any setting.",
+    "visibility_off_10x6": {
+      "held_out_nme": [
+        0.0794,
+        0.0854
+      ],
+      "template_nme": [
+        0.0821,
+        0.0926
+      ],
+      "shape_coefficient_norm": 8.59,
+      "error_to_predicted_ratio": [
+        5.54,
+        5.48
+      ],
+      "coverage_95": [
+        0.45,
+        0.49
+      ],
+      "reproduces_stage_10": true
+    },
+    "visibility_off_50x10": {
+      "held_out_nme": [
+        0.0546,
+        0.0507
+      ],
+      "template_nme": [
+        0.0814,
+        0.089
+      ],
+      "shape_coefficient_norm": 95.74,
+      "error_to_predicted_ratio": [
+        0.98,
+        0.71
+      ],
+      "coverage_95": [
+        0.9,
+        0.96
+      ]
+    },
+    "max_iters_80": "identical held-out results to max_iters 35 for both configurations; both trainings converged"
+  }
+}

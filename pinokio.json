@@ -1,0 +1,7 @@
+{
+  "title": "Chehra",
+  "description": "Local-first, consent-based 3D facial reconstruction, performance transfer & linear-light compositing studio (Mesh-Texture build).",
+  "icon": "icon.png",
+  "platform": "win32",
+  "arch": "x64"
+}

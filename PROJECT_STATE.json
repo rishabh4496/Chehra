@@ -1,54 +1,45 @@
 {
   "schema_version": 1,
-  "stage": "03",
-  "status": "COMPLETE",
-  "review": "APPROVED",
-  "commit": "9e724c5f7844bf0ca70ae1f8eaceb685fa5eaab5",
+  "stage": "40",
+  "status": "BLOCKED",
+  "review": "PENDING",
+  "commit": "deaf1e2e606800f578755a57a40a012c6c233715",
   "spec": {
     "name": "Chehra_Final_Development_Playbook_V2.md",
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [],
+  "blockers": [
+    "Stage 12 Gaussian path remains disabled: torch-2.14.1+cu126 exits 0xC0000005 on Python 3.15.2 autograd shutdown and gsplat 1.5.3 fails CUDA 12.1 + MSVC build.",
+    "Real-media subject-authorized evaluation capture (with SHA-256 bound subject_authorization) is absent; withdrawn Stage 10-11 real-media numbers remain pending re-validation.",
+    "Windows installer bundler (WiX/NSIS) and EV/Authenticode release signing identity (signtool) are not provisioned in this build environment.",
+    "RTX 3060 laptop / 16GB hardware not physically attached (UNTESTED); continuous 2-hour thermal soak not run (UNTESTED; bounded 25-frame stability + crash/OOM verified).",
+    "Stage 40 independent Red-Team subagent (4ab5dfb7) stopped with RESOURCE_EXHAUSTED (code 429); independent Stage 40 Red-Team verdict remains PENDING (Stages 29-34 review 038d525a completed APPROVED_WITH_LIMITATIONS prior to quota exhaustion)."
+  ],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
-    "authorization": "Project owner instruction"
+    "authorization": "Project owner instruction (AGENTS.md)"
   },
-  "next_stage": "04",
-  "advance_allowed": true,
-  "review_record": "docs/stages/03/review.md",
-  "previous_stage": {
-    "stage": "02",
-    "commit": "db3ec1e1ceb57067518566b7da2e6d1b23675476",
-    "closure_commit": "8965765ada4ca835155e9f8a0c6af59a192b6826",
-    "review": "APPROVED",
-    "review_record": "docs/stages/02/review.md"
-  },
+  "next_stage": "release-remediation",
+  "advance_allowed": false,
+  "review_record": "docs/stages/40/review.md",
+  "evidence": "docs/stages/29-34/evidence.md",
   "token_usage": null,
   "worktree": {
-    "owner": "Sol 6.2 High",
-    "path": "G:\\workspace\\Chehra-stage03",
-    "branch": "stage/03-supply-chain"
+    "owner": "Antigravity (principal implementer session)",
+    "path": "G:\\pinokio\\api\\Chehra",
+    "branch": "stage/13-skin-appearance"
   },
-  "evidence": "docs/stages/03/evidence.md",
   "validation": {
-    "commands": [
-      "python -m unittest discover -s tests/registry -v",
-      "python -m unittest discover -s tests/charter -v"
-    ],
-    "registry_tests_passed": 27,
-    "charter_tests_passed": 9,
-    "exit_code": 0
-  },
-  "reviewer": {
-    "preferred": "Opus High",
-    "actual": "Claude Opus 5.5 (high effort), separate session and detached worktree",
-    "verdict": "APPROVE",
-    "findings": [
-      "rollback of older signed manifests (medium, fix by Stage 36)",
-      "unsigned library load path (medium, fix before any non-CLI caller)",
-      "ZIP prefix bytes accepted (low)"
-    ]
+    "python_and_e2e_passed": 235,
+    "python_and_e2e_skipped": 6,
+    "python_and_e2e_failed": 0,
+    "rust_contracts_passed": 4,
+    "rust_desktop_passed": 5,
+    "desktop_vite_build_exit": 0,
+    "release_binary": "apps/desktop/src-tauri/target/release/chehra-desktop.exe",
+    "benchmark_record": "docs/stages/32/benchmark.json",
+    "matrix_record": "docs/stages/37/matrix.md"
   }
 }

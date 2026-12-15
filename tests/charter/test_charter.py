@@ -54,8 +54,8 @@ class CharterTests(unittest.TestCase):
 
     def test_relative_markdown_links(self):
         for path in ROOT.rglob("*.md"):
-            if ".git" in path.parts:
-                continue
+            if {".git", "node_modules", "target", "dist"} & set(path.parts):
+                continue  # vendored or generated, not project documentation
             for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
                 if "://" in target or target.startswith("#"):
                     continue

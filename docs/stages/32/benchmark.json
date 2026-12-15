@@ -1,0 +1,121 @@
+﻿{
+  "hardware_probe": {
+    "system": "Windows",
+    "cpu": {
+      "model": "Intel(R) Core(TM) i9-14900K",
+      "logical_processors": 32
+    },
+    "installed_ram_bytes": 34028146688,
+    "disk_bytes": {
+      "total": 461356658688,
+      "free": 126203772928
+    },
+    "nvidia_smi": {
+      "exit_code": 0,
+      "rows_name_driver_total_free_mib": [
+        "NVIDIA GeForce RTX 4070, 621.40, 12282, 9482"
+      ]
+    },
+    "ffmpeg_advertised": {
+      "encoders": {
+        "exit_code": 0,
+        "advertised": [
+          "av1_nvenc",
+          "av1_qsv",
+          "h264_nvenc",
+          "h264_qsv",
+          "hevc_nvenc",
+          "hevc_qsv",
+          "libaom-av1",
+          "libx264",
+          "libx265"
+        ]
+      },
+      "decoders": {
+        "exit_code": 0,
+        "advertised": [
+          "av1",
+          "av1_qsv",
+          "h264",
+          "h264_qsv",
+          "hevc",
+          "hevc_qsv",
+          "libaom-av1",
+          "vp9"
+        ]
+      },
+      "hwaccels": {
+        "exit_code": 0,
+        "advertised": [
+          "amf",
+          "cuda",
+          "d3d11va",
+          "d3d12va",
+          "dxva2",
+          "opencl",
+          "qsv",
+          "vaapi",
+          "vulkan"
+        ]
+      }
+    },
+    "scheduler_sample": {
+      "cuda": {
+        "status": "driver_sample_verified",
+        "reason": null,
+        "device": "NVIDIA GeForce RTX 4070",
+        "free_bytes": 11645485056,
+        "total_bytes": 12878086144
+      },
+      "cpu": "available",
+      "backend": "cuda",
+      "status": "succeeded",
+      "downgrade": null,
+      "failure": null,
+      "sample_verified": true,
+      "pinned_memory": "not_measured",
+      "async_transfer": "not_measured"
+    }
+  },
+  "gpu_thermals_power_csv": [
+    "NVIDIA GeForce RTX 4070, 621.40, 50.03, 43.14, 2544, 12282"
+  ],
+  "export_capabilities": {
+    "ffmpeg_available": true,
+    "ffprobe_available": true,
+    "gpl_build": true,
+    "nvenc_h264_usable": true,
+    "nvenc_hevc_usable": true,
+    "software_h264_usable": true,
+    "software_hevc_usable": true,
+    "prores_usable": true
+  },
+  "untested_hardware": [
+    "RTX 3060 laptop / 16GB (not physically attached)"
+  ],
+  "gaussian_status": "BLOCKED (Stage 12 PyTorch 2.14.1+cu126 0xC0000005 / gsplat CUDA 12.1 build failure)",
+  "appearance_fit_seconds_256_atlas": 0.241,
+  "preview_512px_cpu_mesh": {
+    "frames": 20,
+    "p50_ms": 102.64,
+    "p95_ms": 105.88,
+    "mean_fps": 9.74
+  },
+  "export_512px": {
+    "software_libx264": {
+      "encoder": "libx264",
+      "frames": 20,
+      "seconds": 0.5847,
+      "export_fps": 34.2,
+      "ffprobe_verified": true
+    },
+    "nvenc_h264": {
+      "encoder": "h264_nvenc",
+      "frames": 20,
+      "seconds": 0.6826,
+      "export_fps": 29.3,
+      "ffprobe_verified": true
+    }
+  },
+  "peak_python_traced_ram_bytes": 102350100
+}

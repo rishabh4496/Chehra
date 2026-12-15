@@ -1,0 +1,57 @@
+name: Foundation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.15.2'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '26.13.0'
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.98.1 --profile minimal --component rustfmt --component clippy
+      - name: Check lockfiles
+        run: |
+          if (!(Test-Path apps/desktop/package-lock.json)) { throw "Missing npm lockfile" }
+          if (!(Test-Path apps/desktop/src-tauri/Cargo.lock)) { throw "Missing desktop Cargo lockfile" }
+      - name: Install locked frontend dependencies
+        run: npm.cmd ci --ignore-scripts --prefix apps/desktop
+      - name: Frontend types and build
+        run: npm.cmd run build --prefix apps/desktop
+      - name: Rust formatting
+        run: |
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml -- --check
+      - name: Rust lint
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Rust tests
+        run: cargo test --locked
+      - name: Desktop tests
+        run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Desktop build
+        run: cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Python syntax
+        run: python -m compileall -q scripts workers tests
+      - name: Python tests
+        run: python -B -m unittest discover -s tests/ipc -v
+      - name: Project lifecycle tests
+        run: python -B -m unittest discover -s tests/project -v
+      - name: Reference lifecycle tests
+        run: python -B -m unittest discover -s tests/reference -v
+      - name: Scheduler tests
+        run: python -B -m unittest discover -s tests/scheduler -v
+      - name: Registry tests
+        run: python -B -m unittest discover -s tests/registry -v
+      - name: Charter tests
+        run: python -B -m unittest discover -s tests/charter -v
+      - name: Secret scan
+        run: python scripts/scan_secrets.py
+      - name: Dependency scan
+        run: python scripts/scan_dependencies.py
