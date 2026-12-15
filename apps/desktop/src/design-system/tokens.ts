@@ -3,6 +3,7 @@ export type DensityMode = "studio" | "compact";
 export type ViewStateMode = "normal" | "empty" | "loading" | "error";
 
 export type WorkspaceViewId =
+  | "studio"
   | "dashboard"
   | "identities"
   | "faceset"
@@ -16,56 +17,73 @@ export type WorkspaceViewId =
   | "settings"
   | "catalog";
 
+export type NavGroup = "Start" | "Tools" | "System";
+
 export interface NavItemSpec {
   id: WorkspaceViewId;
   label: string;
-  group: "Workspace" | "Pipeline" | "System";
+  group: NavGroup;
   shortcut: string;
   summary: string;
 }
 
+// Order inside "Tools" follows the pipeline: face -> video preview -> render.
 export const WORKSPACE_VIEWS: readonly NavItemSpec[] = [
+  {
+    id: "studio",
+    label: "Make a Video",
+    group: "Start",
+    shortcut: "Alt+M",
+    summary: "Step by step: project, face, video, preview, render",
+  },
   {
     id: "dashboard",
     label: "Project Dashboard",
-    group: "Workspace",
+    group: "Start",
     shortcut: "Alt+1",
-    summary: "Fresh project launch, explicit recent projects, and IPC verification",
+    summary: "Create, open, save and close projects, and manage imported media",
   },
   {
     id: "identities",
     label: "Identity Library",
-    group: "Workspace",
+    group: "Tools",
     shortcut: "Alt+2",
-    summary: "Consent-gated identity records, original/synthetic filters, and review flags",
+    summary: "Your saved faces (.faceset3d): import, choose the active one, export or delete",
   },
   {
     id: "faceset",
     label: "Faceset Studio",
-    group: "Pipeline",
+    group: "Tools",
     shortcut: "Alt+3",
-    summary: "Pose-bin coverage sphere, candidate approval, and offline provider budget gate",
+    summary: "Build a new face from photos or video of a consenting person",
   },
   {
     id: "viewport",
     label: "3D Viewport",
-    group: "Pipeline",
+    group: "Tools",
     shortcut: "Alt+4",
-    summary: "Right-handed coordinate rig, orbit, expression, and multi-pass A/B inspect",
+    summary: "Inspect the active face in 3D: orbit, expressions and render passes",
   },
   {
     id: "timeline",
-    label: "Timeline",
-    group: "Pipeline",
+    label: "Preview",
+    group: "Tools",
     shortcut: "Alt+5",
-    summary: "Target-subject track, driving pose cues, shot cuts, and frame transport",
+    summary: "Drive the active face with a video and check the result frame by frame",
   },
   {
     id: "masks",
     label: "Masks & Protection",
-    group: "Pipeline",
+    group: "Tools",
     shortcut: "Alt+6",
-    summary: "Foreground occlusion, non-target face protection, and A/B wipe inspection",
+    summary: "Choose face-only or full-head, and protect hands, glasses and other people",
+  },
+  {
+    id: "export",
+    label: "Render",
+    group: "Tools",
+    shortcut: "Alt+0",
+    summary: "Save the previewed video as an MP4 or MOV file",
   },
   {
     id: "models",
@@ -87,13 +105,6 @@ export const WORKSPACE_VIEWS: readonly NavItemSpec[] = [
     group: "System",
     shortcut: "Alt+9",
     summary: "Hardware probe telemetry, IPC self-test, redacted logs, and support bundle",
-  },
-  {
-    id: "export",
-    label: "Export",
-    group: "Pipeline",
-    shortcut: "Alt+0",
-    summary: "Container, codec, linear-light composite, and protected-pixel preflight",
   },
   {
     id: "settings",
@@ -119,6 +130,7 @@ export interface ShortcutSpec {
 
 export const KEYBOARD_SHORTCUTS: readonly ShortcutSpec[] = [
   { keys: "Ctrl+K or /", action: "Open Command Palette", scope: "Global" },
+  { keys: "Alt+M", action: "Open Make a Video (step-by-step guide)", scope: "Global" },
   { keys: "Alt+1 .. Alt+9, Alt+0", action: "Switch workspace views", scope: "Global" },
   { keys: "Alt+S / Alt+C", action: "Open Settings / Component Catalog", scope: "Global" },
   { keys: "Alt+T", action: "Toggle Dark / Light theme", scope: "Global" },

@@ -109,20 +109,26 @@ class StudioIntegrationTests(unittest.TestCase):
         with sync_playwright() as p:
             bridge, browser, page = self.launch(p)
             try:
-                # 1. Create a real project & import driving MP4
+                # 1. Make a Video (landing page), step 1: create a real project
+                self.assertEqual(page.locator("h1.stage-title").inner_text(), "Make a Video")
+                self.assertEqual(page.locator('.guide-stepper [aria-current="step"]').inner_text().split()[-1], "Project")
                 page.fill("#new-project-parent", str(self.parent))
                 page.fill("#new-project-name", "studio_e2e")
                 page.get_by_role("button", name="Create Local Project").click()
                 page.get_by_text("Project: studio_e2e").wait_for()
 
-                page.fill("#import-media-path", str(clip))
-                page.get_by_role("button", name="Import Media").click()
-                page.get_by_text("driving.mp4", exact=True).wait_for()
-
-                # 2. Faceset Studio: reconstruct calibrated rig + check expansion UI
-                page.get_by_role("button", name="Faceset Studio", exact=True).click()
+                # 2. Step 2: build a face in Faceset Studio, then return to the guide
+                page.get_by_role("button", name="Open Faceset Studio").click()
                 page.get_by_role("button", name="Reconstruct & Activate 3D Identity").click()
                 page.get_by_text("Activated reconstructed_rig.faceset3d").wait_for(timeout=15000)
+                page.get_by_role("button", name="Continue in Make a Video").click()
+                page.get_by_text("Active face: reconstructed_rig.faceset3d").wait_for()
+
+                # Step 3: add the driving video; step 4 unlocks
+                page.fill("#studio-video-path", str(clip))
+                page.get_by_role("button", name="Add Video").click()
+                page.get_by_text("Video: driving.mp4").wait_for()
+                self.assertEqual(page.locator('.guide-stepper [aria-current="step"]').inner_text().split()[-1], "Preview")
 
                 # 3. 3D Viewport: real WebGL2/Canvas2D + studio.viewport_render + pass toggles + contrast
                 page.get_by_role("button", name="3D Viewport", exact=True).click()
@@ -139,24 +145,28 @@ class StudioIntegrationTests(unittest.TestCase):
                 page.get_by_role("button", name="Save Protection Policy").click()
                 page.get_by_text("Saved protection policy to project store.").wait_for()
 
-                # 5. Timeline: process driving MP4 & inspect composited frame + scrubber
-                page.get_by_role("button", name="Timeline", exact=True).click()
+                # 5. Make a Video, step 4: generate the preview & inspect composited frame + scrubber
+                page.get_by_role("button", name="Make a Video", exact=True).click()
                 page.get_by_role("checkbox", name="I confirm authorization to drive", exact=False).check()
-                page.get_by_role("button", name="Process Driving Video").click()
+                page.get_by_role("button", name="Generate Preview").click()
                 page.get_by_alt_text("Composited frame 0").wait_for(timeout=30000)
                 page.get_by_role("button", name="+1 Frame").click()
                 page.get_by_alt_text("Composited frame 1").wait_for()
+                page.locator('.guide-stepper [aria-current="step"]', has_text="Render").wait_for()
 
-                # 6. Export: traversal rejection + processed timeline atomic export with audio + ffprobe
-                page.get_by_role("button", name="Export", exact=True).click()
-                page.select_option("#export-source", "timeline")
+                # 6. Step 5: traversal rejection + render of the previewed video with audio + ffprobe
                 page.select_option("#export-res", "640x480")
                 page.fill("#export-path", "../escape.mp4")
                 page.get_by_role("alert").filter(has_text="Unsafe path rejected").wait_for()
                 page.fill("#export-path", "timeline_render.mp4")
-                page.get_by_role("button", name="Start Atomic Export").click()
+                page.get_by_role("button", name="Render Video").click()
                 page.get_by_text("ffprobe=true", exact=False).wait_for(timeout=30000)
+                page.get_by_text("timeline_render.mp4", exact=False).first.wait_for()
                 self.assertTrue((self.parent / "studio_e2e.chehra" / "exports" / "timeline_render.mp4").is_file())
+
+                # The standalone Render view defaults to the previewed video
+                page.get_by_role("button", name="Render", exact=True).click()
+                self.assertEqual(page.locator("#export-source").input_value(), "timeline")
 
                 # 7. Jobs & Queue: verify live job records appear
                 page.get_by_role("button", name="Jobs & Queue", exact=True).click()

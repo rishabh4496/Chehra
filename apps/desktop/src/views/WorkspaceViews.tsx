@@ -32,7 +32,7 @@ import {
   type ProjectSummary,
 } from "../data/studioData";
 import { ViewportCanvas, type RenderPassId, type ViewportMetrics } from "./ViewportCanvas";
-import { ActiveProjectCard, NewProjectCard, RecentProjectsCard, StatusLine } from "./ProjectPanels";
+import { ActiveProjectCard, Field, NewProjectCard, RecentProjectsCard, StatusLine } from "./ProjectPanels";
 import type { ProjectController } from "../project/useProjectController";
 
 export interface WorkspaceSharedProps {
@@ -322,16 +322,14 @@ export function IdentityLibraryView(props: WorkspaceSharedProps) {
               </Button>
               <Button onClick={() => props.onNavigate("faceset")}>Open Faceset Ingestion</Button>
             </div>
-            <div className="field">
-              <label htmlFor="faceset-import-path" className="field-label">Import Offline .faceset3d Package Path</label>
-              <input
-                id="faceset-import-path"
-                className="input mono"
-                placeholder="C:\path\to\identity.faceset3d"
-                value={importFsPath}
-                onChange={(e) => setImportFsPath(e.target.value)}
-              />
-            </div>
+            <Field
+              id="faceset-import-path"
+              label="Import a .faceset3d file"
+              placeholder="C:\path\to\identity.faceset3d"
+              value={importFsPath}
+              onChange={setImportFsPath}
+              browse={{ kind: "file", accept: "faceset", title: "Choose a .faceset3d identity" }}
+            />
             <Button
               disabled={!importFsPath.trim()}
               onClick={() => {
@@ -907,8 +905,9 @@ export function Viewport3DView(props: WorkspaceSharedProps) {
 }
 
 /* 5. Timeline */
-export function TimelineView(props: WorkspaceSharedProps) {
+export function TimelineView(props: WorkspaceSharedProps & { embedded?: boolean; onProcessed?: () => void }) {
   const realOpen = Boolean(props.projects.project);
+  const [previewFrames, setPreviewFrames] = useState(24);
   const [frame, setFrame] = useState(120);
   const [targetSubject, setTargetSubject] = useState("subject-1");
   const totalFrames = 480;
@@ -974,24 +973,38 @@ export function TimelineView(props: WorkspaceSharedProps) {
     return (
       <div className="stack-md">
         <Card
-          title="Driving Footage Performance Transfer & Scene Compositing"
-          description="Select an imported video in this project, track head pose & expression onto the active identity rig, and composite with protected masks."
+          title={props.embedded ? "Generate a preview" : "Preview your video"}
+          description="Drives the active face (.faceset3d) with the selected video and composites the result so you can check it before rendering."
         >
           {videos.length === 0 ? (
             <EmptyState
-              title="No driving video imported yet"
-              body="Import an MP4, MOV, or MKV clip from the Project Dashboard first, then process performance transfer here."
-              action={<Button variant="primary" onClick={() => props.onNavigate("dashboard")}>Import Video in Dashboard</Button>}
+              title="No video added yet"
+              body="Add the MP4, MOV or MKV clip whose movements should drive the face."
+              action={<Button variant="primary" onClick={() => props.onNavigate("studio")}>Add a Video</Button>}
             />
           ) : (
             <div className="stack-sm">
               <div className="field">
-                <label htmlFor="tl-video-select" className="field-label">Imported Project Video</label>
+                <label htmlFor="tl-video-select" className="field-label">Video to use</label>
                 <select id="tl-video-select" className="select" value={selectedVideoSha} onChange={(e) => setSelectedVideoSha(e.target.value)}>
                   {videos.map((v) => (
                     <option key={v.sha256} value={v.sha256}>{v.name} ({v.size.toLocaleString("en-US")} B)</option>
                   ))}
                 </select>
+              </div>
+              <div className="field">
+                <label htmlFor="tl-preview-frames" className="field-label">Preview length</label>
+                <select id="tl-preview-frames" className="select" value={previewFrames} onChange={(e) => setPreviewFrames(Number(e.target.value))}>
+                  <option value={24}>First 24 frames (fastest)</option>
+                  <option value={48}>First 48 frames</option>
+                  <option value={60}>First 60 frames (longest available)</option>
+                </select>
+              </div>
+              <div className="alert alert-warning" role="note">
+                <span>
+                  <strong>Preview build:</strong> only the first {previewFrames} frames are processed, at up to 320&nbsp;px. Head
+                  turn and mouth movement are simulated in this build, not tracked from the video.
+                </span>
               </div>
               <label>
                 <input type="checkbox" checked={videoConsent} onChange={(e) => setVideoConsent(e.target.checked)} /> I confirm authorization to drive this project&apos;s active identity with the selected footage.
@@ -1005,21 +1018,22 @@ export function TimelineView(props: WorkspaceSharedProps) {
                     setTlError(null);
                     setPlaying(false);
                     void projectCall<{ videos: typeof videos; active_run: typeof activeRun }>("studio.process_video", {
-                      media_sha256: selectedVideoSha, max_frames: 24, consent_confirmed: videoConsent,
+                      media_sha256: selectedVideoSha, max_frames: previewFrames, consent_confirmed: videoConsent,
                     })
                       .then((res) => {
                         setActiveRun(res.active_run);
                         setScrubIdx(0);
-                        props.onAnnounce("Driving performance composite completed.");
+                        props.onAnnounce("Preview ready.");
+                        props.onProcessed?.();
                       })
                       .catch((e) => setTlError(String(e)))
                       .finally(() => setProcessing(false));
                   }}
                 >
-                  {processing ? "Tracking & Compositing…" : "Process Driving Video"}
+                  {processing ? "Generating preview…" : activeRun ? "Regenerate Preview" : "Generate Preview"}
                 </Button>
-                {activeRun && (
-                  <Button onClick={() => props.onNavigate("export")}>Export Processed Timeline</Button>
+                {activeRun && !props.embedded && (
+                  <Button onClick={() => props.onNavigate("export")}>Next: Render Video</Button>
                 )}
               </div>
             </div>
@@ -1029,7 +1043,7 @@ export function TimelineView(props: WorkspaceSharedProps) {
 
         {activeRun && (
           <Card
-            title={`Rendered Timeline · ${activeRun.video_name}`}
+            title={`Preview · ${activeRun.video_name}`}
             description={`Rig: ${activeRun.rig_label} · Tracker: ${activeRun.tracking_backend} · ${activeRun.fps} FPS`}
             actions={
               <Badge tone="info">
@@ -1044,7 +1058,7 @@ export function TimelineView(props: WorkspaceSharedProps) {
             )}
             <div className="row-wrap">
               <Button size="sm" onClick={() => setPlaying((p) => !p)}>
-                {playing ? "Pause Sequence" : "Play Sequence"}
+                {playing ? "Pause" : "Play"}
               </Button>
               <Button size="sm" onClick={() => { setPlaying(false); setScrubIdx((i) => Math.max(0, i - 1)); }}>−1 Frame</Button>
               <Button size="sm" onClick={() => { setPlaying(false); setScrubIdx((i) => Math.min(activeRun.frames.length - 1, i + 1)); }}>+1 Frame</Button>
@@ -1056,7 +1070,7 @@ export function TimelineView(props: WorkspaceSharedProps) {
               )}
             </div>
             <div className="field">
-              <label htmlFor="real-tl-scrub" className="field-label">Scrub Composited Frame</label>
+              <label htmlFor="real-tl-scrub" className="field-label">Frame</label>
               <input
                 id="real-tl-scrub"
                 type="range"
@@ -1800,130 +1814,123 @@ function DiagnosticsLogPanel({ available }: { available: boolean }) {
 }
 
 /* 10. Export */
-export function ExportView(props: WorkspaceSharedProps) {
+export function ExportView(props: WorkspaceSharedProps & { embedded?: boolean }) {
   const [codec, setCodec] = useState("h264-mp4");
-  const [exportSource, setExportSource] = useState<"orbit" | "timeline">("orbit");
+  const [exportSource, setExportSource] = useState<"orbit" | "timeline">("timeline");
   const [resolution, setResolution] = useState("1280x720");
-  const [outputPath, setOutputPath] = useState("preview_render.mp4");
+  const [outputPath, setOutputPath] = useState("my_render.mp4");
   const [exportBusy, setExportBusy] = useState(false);
-  const [exportResult, setExportResult] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportResult, setExportResult] = useState<{ output: string; detail: string } | null>(null);
 
   const realOpen = Boolean(props.projects.project);
   const trimmedPath = outputPath.trim();
   const hasTraversal = !trimmedPath || trimmedPath.includes("..") || trimmedPath.startsWith("/") || trimmedPath.includes("\\") || trimmedPath.includes(":");
+  const projectPath = props.projects.project?.path ?? "";
+  const sep = projectPath.includes("\\") ? "\\" : "/";
 
   function runExport() {
     if (!realOpen || hasTraversal) return;
     const [wStr, hStr] = resolution.split("x");
     setExportBusy(true);
     setExportResult(null);
+    setExportError(null);
     void projectCall<{ output: string; encoder: string; frame_count: number; ffprobe_verified: boolean; has_audio?: boolean; sha256: string }>(
       "studio.export_run",
       { rel_path: outputPath, codec, width: Number(wStr), height: Number(hStr), preview_mode: true, source: exportSource }
     )
       .then((res) => {
-        setExportResult(
-          `Verified ${res.output} (${res.encoder}, ${res.frame_count} frames, audio=${String(Boolean(res.has_audio))}, ffprobe=${String(res.ffprobe_verified)}, sha256=${res.sha256.slice(0, 12)})`
-        );
-        props.onAnnounce("Atomic video export finished and verified.");
+        setExportResult({
+          output: res.output,
+          detail: `${res.encoder} · ${res.frame_count} frames · audio ${res.has_audio ? "yes" : "no"} · ffprobe=${String(res.ffprobe_verified)} · sha256 ${res.sha256.slice(0, 12)}`,
+        });
+        props.onAnnounce("Render complete.");
       })
-      .catch((e) => setExportResult(`Export failed: ${String(e)}`))
+      .catch((e) => setExportError(`Render failed: ${e instanceof Error ? e.message : String(e)}`))
       .finally(() => setExportBusy(false));
   }
 
-  return (
-    <div className="grid-2col">
-      <Card
-        title="Video Export Configuration"
-        description="Exports either the active identity 3D orbit or the processed driving timeline (preserving VFR PTS & audio) via atomic FFmpeg write + ffprobe."
-      >
+  const settings = (
+    <Card
+      title={props.embedded ? "Render settings" : "What to render"}
+      description="Encodes the preview frames to a video file with FFmpeg, keeps the original audio and timing, and checks the result with ffprobe."
+    >
+      {!props.embedded && (
         <div className="field">
-          <label htmlFor="export-source" className="field-label">Export Source</label>
+          <label htmlFor="export-source" className="field-label">Source</label>
           <select id="export-source" className="select" value={exportSource} onChange={(e) => setExportSource(e.target.value as "orbit" | "timeline")}>
-            <option value="orbit">Active Identity 3D Orbit Preview (6 frames)</option>
-            <option value="timeline">Processed Driving Timeline (VFR PTS + Original Audio)</option>
+            <option value="timeline">My previewed video (with original audio)</option>
+            <option value="orbit">Turntable of the active face (6 frames)</option>
           </select>
         </div>
-        <div className="field">
-          <label htmlFor="export-codec" className="field-label">
-            Container &amp; Codec
-          </label>
-          <select
-            id="export-codec"
-            className="select"
-            value={codec}
-            onChange={(e) => setCodec(e.target.value)}
-          >
-            <option value="h264-mp4">MP4 · H.264 (NVENC / Software Fallback)</option>
-            <option value="hevc-mp4">MP4 · HEVC</option>
-            <option value="prores-mov">MOV · ProRes 422</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="export-res" className="field-label">
-            Target Resolution
-          </label>
-          <select
-            id="export-res"
-            className="select"
-            value={resolution}
-            onChange={(e) => setResolution(e.target.value)}
-          >
-            <option value="640x480">640 × 480 (Fast Calibration)</option>
-            <option value="1280x720">1280 × 720 (HD Preview)</option>
-            <option value="1920x1080">1920 × 1080 (Full HD)</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="export-path" className="field-label">
-            Relative Output Path inside exports/ (traversal-checked)
-          </label>
-          <input
-            id="export-path"
-            className="input mono"
-            value={outputPath}
-            onChange={(e) => setOutputPath(e.target.value)}
-            aria-invalid={hasTraversal ? "true" : "false"}
-          />
-          {hasTraversal && (
-            <span className="disabled-note" role="alert">
-              Unsafe path rejected: use a relative path inside the project exports directory.
-            </span>
-          )}
-        </div>
-        <div className="alert">
-          <span>Linear-light rendering and atomic ffprobe validation are always enforced by the export worker.</span>
-          <Badge tone="info">Enforced</Badge>
-        </div>
-      </Card>
-
-      <Card
-        title="Preflight & Atomic Export"
-        description="Segmented FFmpeg encoding with ffprobe verification and atomic publish."
-      >
-        <div className="alert">
-          <span>
-            Selected: <strong className="mono">{codec}</strong> @{" "}
-            <strong className="mono">{resolution}</strong>
+      )}
+      <div className="field">
+        <label htmlFor="export-codec" className="field-label">Format</label>
+        <select id="export-codec" className="select" value={codec} onChange={(e) => setCodec(e.target.value)}>
+          <option value="h264-mp4">MP4 · H.264 (plays everywhere)</option>
+          <option value="hevc-mp4">MP4 · HEVC (smaller file)</option>
+          <option value="prores-mov">MOV · ProRes 422 (for editing)</option>
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="export-res" className="field-label">Size</label>
+        <select id="export-res" className="select" value={resolution} onChange={(e) => setResolution(e.target.value)}>
+          <option value="640x480">640 × 480 (fast)</option>
+          <option value="1280x720">1280 × 720 (HD)</option>
+          <option value="1920x1080">1920 × 1080 (Full HD)</option>
+        </select>
+      </div>
+      <div className="field">
+        <label htmlFor="export-path" className="field-label">File name</label>
+        <input
+          id="export-path"
+          className="input mono"
+          value={outputPath}
+          onChange={(e) => setOutputPath(e.target.value)}
+          aria-invalid={hasTraversal ? "true" : "false"}
+          aria-describedby="export-path-hint"
+        />
+        {hasTraversal ? (
+          <span id="export-path-hint" className="disabled-note" role="alert">
+            Unsafe path rejected: use a plain file name such as my_render.mp4.
           </span>
-          <Badge tone={hasTraversal ? "danger" : "success"}>
-            {hasTraversal ? "Invalid Path" : "Path Safe"}
-          </Badge>
-        </div>
-        {realOpen ? (
-          <Button variant="primary" disabled={exportBusy || hasTraversal} onClick={runExport}>
-            {exportBusy ? "Exporting & Verifying…" : "Start Atomic Export"}
-          </Button>
         ) : (
-          <DisabledControl
-            label="Start Atomic Export"
-            reason="Open a local project to run atomic FFmpeg export and ffprobe validation."
-          />
+          <span id="export-path-hint" className="field-hint">
+            Saved in {projectPath ? <span className="mono">{`${projectPath}${sep}exports`}</span> : "the project's exports folder"}.
+          </span>
         )}
-        {exportResult && <p className="field-hint mono" role="status">{exportResult}</p>}
-      </Card>
-    </div>
+      </div>
+    </Card>
   );
+
+  const action = (
+    <Card title="Render" description="Rendering runs on this computer. Nothing is uploaded.">
+      {realOpen ? (
+        <Button variant="primary" disabled={exportBusy || hasTraversal} onClick={runExport}>
+          {exportBusy ? "Rendering…" : "Render Video"}
+        </Button>
+      ) : (
+        <DisabledControl label="Render Video" reason="Open a project first (Make a Video → step 1)." />
+      )}
+      {exportError && <p className="disabled-note" role="alert">{exportError}</p>}
+      {exportResult && (
+        <div className="alert alert-success" role="status">
+          <div className="stack-sm">
+            <strong>Render complete</strong>
+            <span className="mono long-token">{projectPath ? `${projectPath}${sep}${exportResult.output.replaceAll("/", sep)}` : exportResult.output}</span>
+            <span className="field-hint mono">{exportResult.detail}</span>
+          </div>
+          <Button size="sm" onClick={() => {
+            void projectCall("system.reveal", { rel_path: exportResult.output }).catch((e) => setExportError(String(e)));
+          }}>
+            Show in Folder
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+
+  return props.embedded ? <div className="stack-md">{settings}{action}</div> : <div className="grid-2col">{settings}{action}</div>;
 }
 
 /* 11. Settings */

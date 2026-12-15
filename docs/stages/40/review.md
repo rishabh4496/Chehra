@@ -37,3 +37,19 @@
 ## Independent Review Status
 - **Stages 29–34 Independent Read-Only Review (`038d525a`)**: **APPROVED_WITH_LIMITATIONS**. Flagged 6 UI/sample-isolation/link-check findings (`App.tsx` `sampleOnly`, `MasksView` review queue, `DiagnosticsView` FFmpeg note, `ExportView` traversal/disclosures, `IdentityLibraryView` confirmation/error catch, `SettingsView` quality selector, `studio_ops.py` `faceset_list`/pass validation, `exporter.py` `_reject_links` before checkpoint reads). All 8 findings were remediated, rebuilt (`npm run build`, `cargo build --release`), and re-verified (`tests/ipc` 13/13 OK, all 16 Python + E2E suites 234 passed / 6 skipped / 0 failed).
 - **Stage 40 Red-Team Subagent (`4ab5dfb7`)**: **UNAVAILABLE — `RESOURCE_EXHAUSTED (code 429)`** (`Individual quota reached`). Stage 40 Red-Team independent review therefore remains **PENDING** (`advance_allowed: false`, `review: "PENDING"`).
+
+## Pinokio workflow fix (2026-12-16)
+
+The running Pinokio bridge returned `internal` for reference status after opening a project. An isolated reproduction showed `Operation failed.` for reference status, the identity list, and viewport render after project creation on another HTTP connection. A direct call exposed SQLite's thread-affinity error. The bridge now sends project calls and shutdown to the same single-thread executor. It drains accepted requests before closing the database.
+
+| Check | Result |
+| --- | --- |
+| `py -3.10 -m unittest tests.e2e.test_pinokio_server -v` before the fix, using `.venv/Scripts/python.exe` for the worker | Exit 1. A new HTTP connection received `Operation failed.` after the browser created the project. |
+| `py -3.10 -m unittest tests.e2e.test_pinokio_server tests.e2e.test_studio_integration -v` after the fix, using `.venv/Scripts/python.exe` for the workers | Exit 0, 2 passed. Covered separate HTTP connections, token enforcement, reference and media import, thumbnails, `.faceset3d` creation and import, worker viewport render, saved-project reopen, clean shutdown, timeline processing and export. |
+| `.venv/Scripts/python.exe -B -m unittest discover -s tests/project -v` with `CHEHRA_TEST_ALLOW_MISSING_JUNCTION=1` | Exit 0, 35 passed, 1 skipped because symlinks were unavailable. |
+| `.venv/Scripts/python.exe -B -m unittest discover -s tests/reference -v` and `-s tests/ipc -v` | Both exited 0. Reference 36 passed, IPC 13 passed. |
+| Managed Chehra runtime | `pterm stop Chehra` exited 0. `pterm run` relaunched the service. `pterm status Chehra --probe` reported online and ready. Authenticated `startup` succeeded and `reference.status` returned the expected `no_project` before opening a project. |
+
+- **Independent patch reviewer**: Codex (`independent_review`), read-only. Preferred reviewer unavailable as recorded above. Verdict **APPROVED_WITH_LIMITATIONS**. The reviewer independently passed the Pinokio E2E and an isolated smoke check of 12 concurrent fresh connections, dirty-project recovery across restart, and clean shutdown after save. The full Stage 40 review remains pending.
+- **Limits**: Workflow checks used synthetic inputs. No user project media or signed real-face model was used. Session-reported input and output totals were unavailable for this remediation, so `token_usage` remains `null`.
+- **Rollback**: Revert the Pinokio bridge and its regression changes, then restart Chehra in Pinokio. No project schema migration is involved. The prior bridge will again fail project calls that cross HTTP connections.

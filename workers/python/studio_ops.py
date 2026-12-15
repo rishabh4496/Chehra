@@ -862,7 +862,7 @@ def export_run(
     if source == "timeline":
         tl = timeline_state(proj).get("active_run")
         if not tl or not tl.get("frames"):
-            raise p.ProjectError("not_found", "No processed driving timeline to export. Run Timeline processing first.")
+            raise p.ProjectError("not_found", "Nothing to render yet. Generate a preview first (Make a Video, step 4).")
         run_dir = proj.root / "renders" / tl["job_id"]
         fps_val = max(1.0, float(tl.get("fps") or 24.0))
         pts_list = []

@@ -134,6 +134,8 @@ class ProjectUiTests(unittest.TestCase):
                 if not r.url.startswith(self.url) and not r.url.startswith("data:") else None)
         page.goto(self.url, wait_until="networkidle")
         page.wait_for_function("document.body.innerText.includes('Project Dashboard')")
+        page.keyboard.press("Alt+1")  # these tests exercise the Dashboard; the app opens on Make a Video
+        page.locator("h1.stage-title", has_text="Project Dashboard").wait_for()
         return bridge, browser, page
 
     def main_text(self, page):
@@ -151,7 +153,7 @@ class ProjectUiTests(unittest.TestCase):
                 page.get_by_role("heading", name="Reference capture").wait_for()
                 page.get_by_label("Authorized subject label").fill("Reference test")
                 invalid = self.media / "bad.png"
-                page.get_by_label("Local image, folder or video path").fill(str(invalid))
+                page.get_by_label("Photos or video of the person (a file, or a folder of photos)", exact=True).fill(str(invalid))
                 submit = page.get_by_role("button", name="Import References")
                 self.assertFalse(submit.is_enabled())
                 page.get_by_role("checkbox", name="I have permission", exact=False).check()
@@ -198,7 +200,7 @@ class ProjectUiTests(unittest.TestCase):
                 page.get_by_text("Project: authorized").wait_for()
                 page.get_by_role("button", name="Faceset Studio", exact=True).click()
                 page.get_by_label("Authorized subject label").fill("Authorized test subject")
-                page.get_by_label("Local image, folder or video path").fill(str(source))
+                page.get_by_label("Photos or video of the person (a file, or a folder of photos)", exact=True).fill(str(source))
                 page.get_by_role("checkbox", name="I have permission", exact=False).check()
                 page.get_by_role("button", name="Import References").click()
                 rows = [page.get_by_role("listitem").filter(has=page.get_by_text(name, exact=True)) for name in names]
@@ -238,7 +240,7 @@ class ProjectUiTests(unittest.TestCase):
                 page.get_by_text("Project: detector").wait_for()
                 page.get_by_role("button", name="Faceset Studio", exact=True).click()
                 page.get_by_label("Authorized subject label").fill("Synthetic control")
-                page.get_by_label("Local image, folder or video path").fill(str(blank))
+                page.get_by_label("Photos or video of the person (a file, or a folder of photos)", exact=True).fill(str(blank))
                 page.get_by_role("checkbox", name="I have permission", exact=False).check()
                 page.get_by_role("button", name="Import References").click()
                 page.get_by_role("button", name="Analyze", exact=True).click()

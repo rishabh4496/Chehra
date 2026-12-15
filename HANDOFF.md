@@ -2,11 +2,12 @@
 
 Status **BLOCKED** for public production ship (conditional local Mesh-Texture build **VERIFIED**).
 
-- **Owner**: Antigravity (principal implementer session)
+- **Owner**: Codex (Stage 40 Pinokio workflow fix)
 - **Worktree**: `G:\pinokio\api\Chehra`
 - **Branch**: `stage/13-skin-appearance`
 - **User Guide & Coverage Matrix**: [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [docs/stages/37/matrix.md](docs/stages/37/matrix.md)
 - **Benchmark & Stage Records**: [docs/stages/32/benchmark.json](docs/stages/32/benchmark.json), [docs/stages/29-34/evidence.md](docs/stages/29-34/evidence.md), [docs/stages/40/review.md](docs/stages/40/review.md)
+- **Pinokio workflow fix**: The HTTP bridge now uses one thread for project operations and SQLite cleanup. The existing Pinokio instance was restarted, and the local startup request passed. See the Stage 40 review record for the workflow regression and rollback.
 
 ## Implemented Stages Since Stage 12 (`ab1f5d8`)
 - Stages 13–14 (`876c990`): Skin microgeometry, lighting, relighting, semantic head region classification (`workers/python/appearance.py`)
