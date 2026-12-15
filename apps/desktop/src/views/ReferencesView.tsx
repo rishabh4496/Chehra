@@ -9,7 +9,7 @@ type ReferenceSet = {
   removable_imports: number;
   items: { id: number; name: string; state: string; reason: string | null; video: boolean }[];
 };
-type Candidate = { box: number[] | null; yaw: number | null; reason: string | null; landmark_confidence: number | null };
+type Candidate = { box: number[] | null; yaw: number | null; reason: string | null; landmark_confidence: number | null; detection_confidence?: number | null };
 type Detail = { preview: string; frame_count: number; faces: Candidate[]; reason: string | null };
 type Update = { reference: ReferenceSet; project: ProjectStatus };
 
@@ -94,7 +94,7 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
       </Card>
       {data?.consent && (
         <>
-          <Card title="Angle coverage" description="Counts include only references you confirmed belong to the authorized subject.">
+          <Card title="Angle coverage" description="Counts include only confirmed references. Left and right refer to the image.">
             <ul className="stack-sm">
               {Object.entries(data.coverage).map(([bin, count]) => <li key={bin}>{bin} · {count} accepted</li>)}
             </ul>
@@ -139,7 +139,7 @@ export function ReferencesView({ onProject }: { onProject: (project: ProjectStat
                   {selection.detail.faces.map((candidate, index) => (
                     <label key={index} className="field-label">
                       <input type="radio" name="reference-face" checked={face === index} disabled={Boolean(candidate.reason)}
-                        onChange={() => setFace(index)} /> Face {index + 1} · yaw {candidate.yaw ?? "unavailable"} · landmark confidence {candidate.landmark_confidence ?? "unavailable"}
+                      onChange={() => setFace(index)} /> Face {index + 1} · yaw {candidate.yaw ?? "unavailable"} · detection confidence {candidate.detection_confidence ?? "unavailable"} · landmark confidence {candidate.landmark_confidence ?? "unavailable"}
                       {candidate.reason ? ` · ${candidate.reason}` : ""}
                     </label>
                   ))}

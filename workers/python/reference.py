@@ -8,6 +8,7 @@ import math
 import os
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import project as p
@@ -188,6 +189,44 @@ def _model_bytes():
         raise p.ProjectError("model_unverified", "Install the approved Face Landmarker with the signed registry and configured trust file.") from exc
 
 
+def _detector_bytes(model):
+    # The detector is part of the same verified, hash-pinned task bundle.
+    try:
+        with zipfile.ZipFile(io.BytesIO(model)) as bundle:
+            entries = [entry for entry in bundle.infolist() if entry.filename == "face_detector.tflite"]
+            if len(entries) != 1 or not 0 < entries[0].file_size <= 1024 * 1024:
+                raise ValueError("Invalid detector entry")
+            return bundle.read(entries[0])
+    except (ValueError, OSError, zipfile.BadZipFile, RuntimeError) as exc:
+        raise p.ProjectError("model_unverified", "The approved task bundle has no valid face detector.") from exc
+
+
+def _detection_scores(faces, detections, width, height):
+    """Associate detector scores with landmark boxes only when their boxes overlap."""
+    scores = [None] * len(faces)
+    pairs = []
+    for j, detection in enumerate(detections):
+        box = detection.bounding_box
+        x, y = box.origin_x / width, box.origin_y / height
+        right, bottom = x + box.width / width, y + box.height / height
+        if not detection.categories or not math.isfinite(detection.categories[0].score):
+            continue
+        for i, face in enumerate(faces):
+            if face["box"] is None:
+                continue
+            l, t, r, b = face["box"]
+            intersection = max(0, min(r, right) - max(l, x)) * max(0, min(b, bottom) - max(t, y))
+            union = (r - l) * (b - t) + (right - x) * (bottom - y) - intersection
+            if union > 0 and intersection / union >= 0.3:
+                pairs.append((intersection / union, i, j, detection.categories[0].score))
+    used = set()
+    for _, i, j, score in sorted(pairs, reverse=True):
+        if scores[i] is None and j not in used:
+            scores[i] = round(float(score), 3)
+            used.add(j)
+    return scores
+
+
 def _dhash(image, np):
     """64-bit difference hash; frames within NEAR_DUPLICATE_BITS of a seen hash count as repeats."""
     gray = np.asarray(image.convert("L").resize((9, 8)), dtype=np.int16)
@@ -241,8 +280,11 @@ def analyze(project, item_id):
     options = mp.tasks.vision.FaceLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_buffer=model), num_faces=5,
         output_facial_transformation_matrixes=True)
+    detector_options = mp.tasks.vision.FaceDetectorOptions(
+        base_options=mp.tasks.BaseOptions(model_asset_buffer=_detector_bytes(model)))
     try:
-        with mp.tasks.vision.FaceLandmarker.create_from_options(options) as engine:
+        with mp.tasks.vision.FaceLandmarker.create_from_options(options) as engine, \
+                mp.tasks.vision.FaceDetector.create_from_options(detector_options) as detector:
             for image in _frames(path, item["video"], Image, ImageOps):
                 key = _dhash(image, np)
                 if any((key ^ other).bit_count() <= NEAR_DUPLICATE_BITS for other in seen):
@@ -250,10 +292,14 @@ def analyze(project, item_id):
                     continue
                 seen.add(key)
                 pixels = np.asarray(image)
-                result = engine.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels))
+                frame = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
+                result = engine.detect(frame)
                 matrices = result.facial_transformation_matrixes
                 faces = [_face_item(points, matrices[i] if i < len(matrices) else None, pixels, np)
                          for i, points in enumerate(result.face_landmarks)]
+                scores = _detection_scores(faces, detector.detect(frame).detections, image.width, image.height)
+                for face, score in zip(faces, scores):
+                    face["detection_confidence"] = score
                 frames.append({"faces": faces, "reason": None if faces else "No face detected"})
     except (OSError, ValueError, RuntimeError, Image.DecompressionBombError) as exc:
         raise p.ProjectError("analysis_failed", "The original could not be decoded or the approved detector could not run.") from exc

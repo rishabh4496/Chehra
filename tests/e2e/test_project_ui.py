@@ -4,6 +4,7 @@ The browser has no Tauri runtime, so the test installs a `window.__TAURI_INTERNA
 `project_request` to a real `workers/python/worker.py` process over the same authenticated framed protocol the
 Rust shell uses (that Rust client has its own cargo tests). Nothing about project state is mocked.
 """
+import hashlib
 import json
 import os
 import secrets
@@ -161,6 +162,56 @@ class ProjectUiTests(unittest.TestCase):
             finally:
                 browser.close()
                 bridge.stop()
+
+    @unittest.skipUnless(os.environ.get("CHEHRA_STAGE08_AUTHORIZED_CONFIG"),
+                         "Requires a private, consent-bound fixture configuration and signed model")
+    def test_authorized_reference_review(self):
+        config = json.loads(Path(os.environ["CHEHRA_STAGE08_AUTHORIZED_CONFIG"]).read_text(encoding="utf-8"))
+        self.assertIs(config.get("confirmed"), True)
+        self.assertEqual(config.get("scope"), "local_reference_analysis")
+        source = Path(config["source_directory"])
+        names = [config["reference_name"], config["reject_name"]]
+        if config.get("blurred_name"):
+            names.append(config["blurred_name"])
+        self.assertEqual(len(set(names)), len(names))
+        self.assertTrue(all(Path(name).name == name for name in names))
+        supported = {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".mkv"}
+        self.assertEqual({p.name for p in source.iterdir() if p.suffix.lower() in supported}, set(names))
+        originals = {name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in names}
+        self.assertEqual(originals, config["sha256"])
+        with sync_playwright() as p:
+            bridge, browser, page = self.launch(p)
+            try:
+                page.fill("#new-project-parent", str(self.parent))
+                page.fill("#new-project-name", "authorized")
+                page.get_by_role("button", name="Create Local Project").click()
+                page.get_by_text("Project: authorized").wait_for()
+                page.get_by_role("button", name="Faceset Studio", exact=True).click()
+                page.get_by_label("Authorized subject label").fill("Authorized test subject")
+                page.get_by_label("Local image, folder or video path").fill(str(source))
+                page.get_by_role("checkbox", name="I have permission", exact=False).check()
+                page.get_by_role("button", name="Import References").click()
+                rows = [page.get_by_role("listitem").filter(has=page.get_by_text(name, exact=True)) for name in names]
+                rows[0].get_by_role("button", name="Analyze").click()
+                rows[0].get_by_role("button", name="Review Faces").click(timeout=60000)
+                page.get_by_text("detection confidence", exact=False).first.wait_for()
+                page.get_by_role("radio").first.check()
+                page.get_by_role("button", name="Confirm Same Subject").click()
+                page.get_by_text("1 accepted", exact=False).first.wait_for()
+                rows[1].get_by_role("button", name="Analyze").click()
+                rows[1].get_by_role("button", name="Review Faces").click(timeout=60000)
+                page.get_by_role("button", name="Reject Reference").click()
+                rows[1].get_by_text("Reviewer rejected this reference", exact=False).wait_for()
+                if len(rows) == 3:
+                    rows[2].get_by_role("button", name="Analyze").click()
+                    rows[2].get_by_role("button", name="Review Faces").click(timeout=60000)
+                    page.get_by_text("Face appears blurred", exact=False).first.wait_for()
+                    self.assertFalse(page.get_by_role("radio").first.is_enabled())
+                self.assertFalse(self.external)
+            finally:
+                browser.close()
+                bridge.stop()
+        self.assertEqual(originals, {name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in names})
 
     @unittest.skipUnless(os.environ.get("CHEHRA_STAGE08_SIGNED_SMOKE") == "1",
                          "Requires the pinned runtime and a local signed model")

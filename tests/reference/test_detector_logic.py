@@ -2,11 +2,13 @@
 yaw sign, thresholds and the analyze flow still need authorized fixtures (see docs/stages/08/review.md)."""
 
 import hashlib
+import io
 import math
 import sys
 import tempfile
 import types
 import unittest
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
@@ -97,6 +99,24 @@ class NearDuplicateTests(unittest.TestCase):
         self.assertGreater((h(base) ^ h(other)).bit_count(), reference.NEAR_DUPLICATE_BITS)
 
 
+class DetectionScoreTests(unittest.TestCase):
+    def test_bundle_requires_one_bounded_detector(self):
+        bundle = io.BytesIO()
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr("face_detector.tflite", b"detector")
+        self.assertEqual(reference._detector_bytes(bundle.getvalue()), b"detector")
+        for invalid in (b"not a zip", b"PK"):
+            with self.assertRaises(project.ProjectError):
+                reference._detector_bytes(invalid)
+
+    def test_scores_match_overlapping_boxes_once(self):
+        box = types.SimpleNamespace(origin_x=0, origin_y=0, width=50, height=50)
+        detection = types.SimpleNamespace(bounding_box=box, categories=[types.SimpleNamespace(score=0.93)])
+        faces = [{"box": [0, 0, 0.5, 0.5]}, {"box": [0.6, 0.6, 1, 1]}, {"box": None}]
+        self.assertEqual(reference._detection_scores(faces, [detection], 100, 100), [0.93, None, None])
+        self.assertEqual(reference._detection_scores([faces[0], faces[0]], [detection], 100, 100).count(0.93), 1)
+
+
 class FakeMediaPipe:
     """Stands in for mediapipe so the analyze flow runs without the real runtime."""
 
@@ -117,9 +137,15 @@ class FakeMediaPipe:
             def __exit__(self, *_):
                 return False
 
+        class Detector(Engine):
+            def detect(self, _image):
+                return types.SimpleNamespace(detections=[])
+
         vision = types.SimpleNamespace(
             FaceLandmarkerOptions=lambda **kw: kw,
-            FaceLandmarker=types.SimpleNamespace(create_from_options=lambda _o: Engine()))
+            FaceLandmarker=types.SimpleNamespace(create_from_options=lambda _o: Engine()),
+            FaceDetectorOptions=lambda **kw: kw,
+            FaceDetector=types.SimpleNamespace(create_from_options=lambda _o: Detector()))
         mp.tasks = types.SimpleNamespace(BaseOptions=lambda **kw: kw, vision=vision)
         mp.Image = lambda **kw: kw
         mp.ImageFormat = types.SimpleNamespace(SRGB=1)
@@ -129,7 +155,8 @@ class FakeMediaPipe:
 @contextmanager
 def fake_runtime(faces):
     with mock.patch.dict(sys.modules, {"mediapipe": FakeMediaPipe(faces).module}), \
-            mock.patch.object(reference, "_model_bytes", return_value=b"model"):
+            mock.patch.object(reference, "_model_bytes", return_value=b"model"), \
+            mock.patch.object(reference, "_detector_bytes", return_value=b"detector"):
         yield
 
 
