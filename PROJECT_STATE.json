@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "stage": "08",
-  "status": "AWAITING_REVIEW",
+  "status": "BLOCKED",
   "review": "PENDING",
   "commit": "d4a77b006cc2c8e3f6273c6d20ff8fdee7761087",
   "spec": {
@@ -9,7 +9,9 @@
     "library_id": "libfile_ed1763f2053c8191898da8ac97fca4b5",
     "revision": "2.0"
   },
-  "blockers": [],
+  "blockers": [
+    "Independent re-review unavailable. Sonnet API DNS failed and the Codex CLI was denied state database access."
+  ],
   "review_policy": {
     "codex_fallback_authorized": true,
     "scope": "All stages when the specified reviewer is unavailable",
@@ -38,13 +40,18 @@
     "actual": null,
     "verdict": "PENDING",
     "previous_review": "Claude Sonnet 5.5, CHANGES_REQUIRED",
+    "attempts": [
+      {"reviewer": "Sonnet High", "exit_code": 1, "result": "API ENOTFOUND"},
+      {"reviewer": "Codex fallback", "exit_code": 1, "result": "State database and app server access denied"}
+    ],
     "record": "docs/stages/08/re-review.md"
   },
   "validation": {
     "synthetic_reference_tests_passed": 5,
     "ipc_tests_passed": 12,
     "reference_ui_e2e_passed": 1,
-    "real_fixture_acceptance": true,
+    "real_fixture_acceptance": false,
+    "absolute_angle_calibration_verified": false,
     "reference_tests_passed": 21,
     "authorized_ui_test_passed": 1,
     "project_tests_passed": 34,

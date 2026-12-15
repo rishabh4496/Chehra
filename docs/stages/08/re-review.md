@@ -1,5 +1,9 @@
-# Stage 08 re-review request
+# Stage 08 re-review
 
-**PENDING.** Preferred reviewer Sonnet High. Review implementation `d4a77b006cc2c8e3f6273c6d20ff8fdee7761087` and the handoff evidence in a separate clean checkout. Reviewers should use only the recorded aggregate results and must not access private media or signing keys.
+**PENDING. No independent verdict was obtained.**
 
-Check the prior [findings](review.md), the signed-model trust boundary, detection-score association and UI evidence. Assess the remaining limits in [authorized validation](authorized-validation.md), especially the absence of labelled angle ground truth and per-landmark confidence. Record the actual verdict and verification scope here.
+- Preferred reviewer Sonnet High was attempted in a separate detached checkout at `6cca1e4`. The CLI returned exit 1 with an API DNS `ENOTFOUND` error. No review or token totals were returned.
+- The owner-authorized Codex fallback was attempted in the same clean checkout. The CLI returned exit 1 because its state database and in-process app server were denied access. No review or token totals were returned.
+- Neither reviewer approved this stage. The previous [review](review.md) remains the last actual verdict.
+
+Use a separate authenticated Codex session if Sonnet High remains unavailable. Review implementation `d4a77b006cc2c8e3f6273c6d20ff8fdee7761087` and [authorized validation](authorized-validation.md). Check the prior findings, signed model boundary, score association, manual review and limitations. Do not access private media or signing keys. Record the actual reviewer, tests and verdict before allowing Stage 09.
