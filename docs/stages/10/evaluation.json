@@ -37,47 +37,56 @@
     {
       "sample_index": 5,
       "yaw_deg": -40.8
-    },
-    {
-      "sample_index": 2,
-      "yaw_deg": -42.6
     }
   ],
-  "train_yaw_span_deg": 48.9,
-  "train_inlier_residual_nme_2d_iod": 0.02807815837731577,
-  "train_rejected": 132,
-  "train_termination": "converged",
+  "buffer_views_excluded": 1,
+  "train_yaw_span_deg": 47.1,
+  "train_inlier_residual_nme_2d_iod": 0.026752792717613792,
+  "train_rejected": 110,
+  "train_termination": "iteration_limit",
   "held_out": [
     {
       "sample_index": 3,
       "yaw_deg": -46.8,
       "pitch_deg": 4.7,
-      "held_out_nme": 0.08309535382854462,
-      "held_out_mean_px": 12.535067952573877,
-      "template_baseline_nme": 0.08207869058246664,
+      "held_out_nme": 0.07943399361488025,
+      "held_out_mean_px": 12.832874213242157,
+      "template_baseline_nme": 0.0820770407152877,
+      "template_baseline_mean_px": 13.25986887177144,
+      "normalizer_px": 161.5539346474227,
       "scored_landmarks": 51,
       "terminations": [
         "converged",
-        "iteration_limit"
+        "converged"
+      ],
+      "template_terminations": [
+        "iteration_limit",
+        "converged"
       ]
     },
     {
       "sample_index": 4,
       "yaw_deg": -50.7,
       "pitch_deg": 5.6,
-      "held_out_nme": 0.09302390559315599,
-      "held_out_mean_px": 12.360305869545924,
-      "template_baseline_nme": 0.09256378266776992,
+      "held_out_nme": 0.08538155478267356,
+      "held_out_mean_px": 12.362670120627023,
+      "template_baseline_nme": 0.09256378281804242,
+      "template_baseline_mean_px": 13.402608034130592,
+      "normalizer_px": 144.79321853642062,
       "scored_landmarks": 51,
       "terminations": [
+        "converged",
+        "converged"
+      ],
+      "template_terminations": [
         "converged",
         "converged"
       ]
     }
   ],
-  "mean_held_out_nme": 0.0880596297108503,
-  "mean_template_baseline_nme": 0.08732123662511829,
-  "protocol": "Train on all views except the two most turned. For each held-out view, fit pose and expression on half of its landmarks with the shape frozen and score the other half, then swap halves. NME divides by the fitted head's eye-corner distance projected at the head origin's depth, so it does not shrink with yaw. The template baseline uses the same protocol with zero shape coefficients.",
+  "mean_held_out_nme": 0.0824077741987769,
+  "mean_template_baseline_nme": 0.08732041176666505,
+  "protocol": "Hold out the two most turned views and drop training views within 5 degrees of them. For each held-out view, fit pose and expression on half of its landmarks with the shape frozen and score the other half, then swap halves; initialization uses only the fitted half. Fitted and template errors share one normalizer per view: the template head's eye-corner distance projected at the head origin's depth from the template fit, so it does not shrink with yaw and does not depend on the shape being scored.",
   "components": {
     "shape": 10,
     "expression": 6

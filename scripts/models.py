@@ -216,17 +216,21 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise VerificationError(f"download redirect refused (HTTP {code})")
 
 
-def install(entry, dest):
+def install(entry, dest, skip_local_only=False):
     """Download one validated registry entry with strict range and hash checks."""
     if entry["status"] != "approved":
         raise VerificationError(f"{entry['id']}: not approved")
     dest = Path(dest)
     filename, size = entry["filename"], entry["size"]
     with destination_lock(dest, filename):
+        existed = regular_stat(dest / filename) is not None
         if _present(entry, dest):
             return "present"
+        note = "; the existing file failed verification and was quarantined" if existed else ""
         if entry.get("distribution") == "local-only":
-            raise VerificationError(f"{entry['id']}: import the approved local file offline")
+            if skip_local_only:  # install-all must not fail on a file that can only be imported offline
+                return f"local-only, not downloaded; import it offline{note}"
+            raise VerificationError(f"{entry['id']}: import the approved local file offline{note}")
         part = dest / f".{filename}.{entry['sha256']}.part"
         info = regular_stat(part)
         have = info.st_size if info else 0
@@ -377,10 +381,7 @@ def main(argv=None):
                         require_signature=args.cmd in {"install", "import"})
         if args.cmd == "install":
             for entry in pick(registry, args.ids):
-                if not args.ids and entry.get("distribution") == "local-only" and not _present(entry, args.dest):
-                    print(f"{entry['id']}: local-only, not downloaded; import it offline")  # install-all must not fail on it
-                    continue
-                print(f"{entry['id']}: {install(entry, args.dest)}")
+                print(f"{entry['id']}: {install(entry, args.dest, skip_local_only=not args.ids)}")
         elif args.cmd == "import":
             for path in args.files:
                 entry, result = import_file(registry, path, args.dest)

@@ -85,10 +85,21 @@ def collect(frames, task_bytes):
     return selected
 
 
-def initial_camera(asset, sample, intr):
+def initial_camera(asset, sample, intr, use=None):
+    """Initial pose from MediaPipe's rotation; depth and centre from the eye corners, or from `use` landmarks."""
     rot = np.diag([1.0, -1.0, -1.0]) @ sample[5]
-    a, b = asset.iod_pair
     obs = sample[4]
+    if use is not None:  # held-out scoring: never look at the scored landmarks
+        world = asset.v_template[asset.landmark_indices[use]] @ rot.T
+        px = obs.landmarks_px[use]
+        spread_m = float(np.sqrt(((world[:, :2] - world[:, :2].mean(0)) ** 2).sum(1).mean()))
+        spread_px = float(np.sqrt(((px - px.mean(0)) ** 2).sum(1).mean()))
+        z = max(intr.fx * spread_m / max(spread_px, 1.0), 0.15)
+        centre = px.mean(axis=0)
+        t = np.array([(centre[0] - intr.cx) * z / intr.fx,
+                      (centre[1] - intr.cy) * z / intr.fy, z]) - world.mean(axis=0)
+        return cal.CameraExtrinsics(cal.matrix_to_rodrigues(rot), t)
+    a, b = asset.iod_pair
     eye_world = asset.v_template[asset.landmark_indices[[a, b]]]
     eye_cam = eye_world @ rot.T
     eye_px = obs.landmarks_px[[a, b]]
@@ -128,42 +139,37 @@ def run(config, head, task, signature, signers):
     fit = cal.fit_multiview(asset, [s[4] for s in train], intr,
                             [initial_camera(asset, s, intr) for s in train],
                             optimize_intrinsics=False, max_iters=35)
-    template = np.zeros_like(fit.shape)
-    results = []
-    for sample in held:
-        fitted = held_out_error(asset, intr, sample, fit.shape)
-        baseline = held_out_error(asset, intr, sample, template)
-        results.append({"sample_index": sample[0], "yaw_deg": sample[1], "pitch_deg": sample[2],
-                        "held_out_nme": fitted["nme"], "held_out_mean_px": fitted["mean_px"],
-                        "template_baseline_nme": baseline["nme"], "scored_landmarks": fitted["scored"],
-                        "terminations": fitted["terminations"]})
+    results = [dict({"sample_index": s[0], "yaw_deg": s[1], "pitch_deg": s[2]},
+                    **compare_to_template(asset, intr, s, fit.shape)) for s in held]
     return {"decoded_frames": len(frames), "distinct_single_face_samples": len(samples),
             "train": [{"sample_index": s[0], "yaw_deg": s[1]} for s in train],
+            "buffer_views_excluded": len(samples) - len(train) - len(held),
             "train_yaw_span_deg": round(max(s[1] for s in train) - min(s[1] for s in train), 1),
             "train_inlier_residual_nme_2d_iod": fit.nme_iod, "train_rejected": fit.rejected_outliers,
             "train_termination": fit.termination, "held_out": results,
             "mean_held_out_nme": float(np.mean([r["held_out_nme"] for r in results])),
             "mean_template_baseline_nme": float(np.mean([r["template_baseline_nme"] for r in results])),
-            "protocol": ("Train on all views except the two most turned. For each held-out view, fit pose and "
-                         "expression on half of its landmarks with the shape frozen and score the other half, "
-                         "then swap halves. NME divides by the fitted head's eye-corner distance projected at "
-                         "the head origin's depth, so it does not shrink with yaw. The template baseline uses the same "
-                         "protocol with zero shape coefficients."),
+            "protocol": ("Hold out the two most turned views and drop training views within 5 degrees of them. "
+                         "For each held-out view, fit pose and expression on half of its landmarks with the shape "
+                         "frozen and score the other half, then swap halves; initialization uses only the fitted "
+                         "half. Fitted and template errors share one normalizer per view: the template head's "
+                         "eye-corner distance projected at the head origin's depth from the template fit, so it "
+                         "does not shrink with yaw and does not depend on the shape being scored."),
             "components": {"shape": 10, "expression": 6}, "intrinsics": "fixed heuristic",
             "head_sha256": sha256(head), "video_sha256": cfg["video_sha256"],
             "task_sha256": pin["sha256"], "consent": "owner-confirmed local fitting and evaluation"}
 
 
-def split_views(samples, held_count=2, min_train_span_deg=15.0):
-    """Hold out the most turned views; train on all others, which must span a real yaw range."""
+def split_views(samples, held_count=2, min_train_span_deg=15.0, min_gap_deg=5.0):
+    """Hold out the most turned views; train on views at least min_gap_deg less turned, spanning a yaw range."""
     ordered = sorted(samples, key=lambda s: (abs(s[1]), s[0]))
-    train, held = ordered[:-held_count], ordered[-held_count:]
+    held = ordered[-held_count:]
+    limit = abs(held[0][1]) - min_gap_deg
+    train = [s for s in ordered[:-held_count] if abs(s[1]) <= limit]
     if len(train) < 3:
         raise ValueError("need at least three training views")
     if max(s[1] for s in train) - min(s[1] for s in train) < min_train_span_deg:
         raise ValueError(f"training views span under {min_train_span_deg:g} degrees of yaw")
-    if abs(held[0][1]) - max(abs(s[1]) for s in train) < 0:
-        raise ValueError("held-out views must be at least as turned as every training view")
     return train, held
 
 
@@ -177,17 +183,29 @@ def pose_invariant_iod_px(asset, intr, ext, shape, expr):
     return intr.fx * float(np.linalg.norm(verts[a] - verts[b])) / depth
 
 
+def compare_to_template(asset, intr, sample, shape):
+    """Score a fitted shape and the zero-shape template on the same held-out landmarks with one normalizer."""
+    fitted = held_out_error(asset, intr, sample, shape)
+    baseline = held_out_error(asset, intr, sample, np.zeros_like(shape))
+    norm = baseline["scale_px"]  # shared, so NME ranks shapes exactly as pixel error does
+    return {"held_out_nme": fitted["mean_px"] / norm, "held_out_mean_px": fitted["mean_px"],
+            "template_baseline_nme": baseline["mean_px"] / norm, "template_baseline_mean_px": baseline["mean_px"],
+            "normalizer_px": norm, "scored_landmarks": fitted["scored"],
+            "terminations": fitted["terminations"], "template_terminations": baseline["terminations"]}
+
+
 def held_out_error(asset, intr, sample, shape):
     """Two-fold landmark split: fit pose and expression on one half, score the unseen half."""
     obs = sample[4]
     usable = np.flatnonzero(obs.landmark_weights > 0)
     errors, scale, terminations = [], [], []
     for fold in (usable[0::2], usable[1::2]):
+        keep = np.setdiff1d(usable, fold)
         fit_w = np.zeros_like(obs.landmark_weights)
-        fit_w[np.setdiff1d(usable, fold)] = 1.0
+        fit_w[keep] = 1.0
         result = cal.fit_multiview(asset, [cal.ViewObservation(obs.landmarks_px, fit_w)], intr,
-                                   [initial_camera(asset, sample, intr)], init_shape=shape, freeze_shape=True,
-                                   optimize_intrinsics=False, max_iters=35)
+                                   [initial_camera(asset, sample, intr, use=keep)], init_shape=shape,
+                                   freeze_shape=True, optimize_intrinsics=False, max_iters=35)
         verts = cal.deform_vertices(asset, shape, result.expressions[0])
         proj, _, valid = cal.project_points(verts[asset.landmark_indices[fold]], intr, result.extrinsics[0])
         if not valid.all():
@@ -196,7 +214,7 @@ def held_out_error(asset, intr, sample, shape):
         scale.append(pose_invariant_iod_px(asset, intr, result.extrinsics[0], shape, result.expressions[0]))
         terminations.append(result.termination)
     err = np.concatenate(errors)
-    return {"nme": float(err.mean() / np.mean(scale)), "mean_px": float(err.mean()), "scored": int(err.size),
+    return {"mean_px": float(err.mean()), "scale_px": float(np.mean(scale)), "scored": int(err.size),
             "terminations": terminations}
 
 

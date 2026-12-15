@@ -257,6 +257,12 @@ class VerifierTests(unittest.TestCase):
         with mock.patch.object(models, "load", return_value=registry), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(models.main(["install", "local", "--dest", str(self.dest)]), 1)  # an explicit id still refuses to download
         self.assertEqual([p for p, _ in self.server.requests], ["/good"])
+        (self.dest / "local.task").write_bytes(b"corrupt")  # a corrupt local file is quarantined and the user is told
+        out = io.StringIO()
+        with mock.patch.object(models, "load", return_value=registry), contextlib.redirect_stdout(out):
+            self.assertEqual(models.main(["install", "--dest", str(self.dest)]), 0)
+        self.assertIn("failed verification and was quarantined", out.getvalue())
+        self.assertFalse((self.dest / "local.task").exists())
 
     def test_validation_rejects_unsafe_approvals(self):
         base = self.good()
