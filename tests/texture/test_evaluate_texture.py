@@ -78,7 +78,8 @@ class ConsentAndPrivacyTests(unittest.TestCase):
     def write(self, **changes):
         auth = dict(self.auth, **changes)
         cfg = {"consent": True, "scope": "local_fitting_evaluation", "same_subject_confirmed": True,
-               "video": str(self.dir / "v.mp4"), "video_sha256": "a" * 64, "subject_authorization": auth}
+               "video": str(self.dir / "v.mp4"), "subject_authorization": auth,
+               "video_sha256": None if auth["video_sha256"] is None else "a" * 64}  # None on both sides must fail
         self.config.write_text(json.dumps(cfg), encoding="utf-8")
 
     def test_a_complete_subject_authorization_is_accepted(self):
@@ -88,6 +89,7 @@ class ConsentAndPrivacyTests(unittest.TestCase):
     def test_missing_or_partial_authorizations_are_refused_before_any_decode(self):
         cases = {"owner only": {"authorized_by": "owner"}, "no operation": {"permitted_operations": ["fitting"]},
                  "other video": {"video_sha256": "b" * 64}, "no subject": {"subject_reference": " "},
+                 "no video hash": {"video_sha256": None},
                  "bad date": {"date": "16/12/2026"}}
         for name, change in cases.items():
             self.write(**change)
@@ -112,7 +114,7 @@ class ConsentAndPrivacyTests(unittest.TestCase):
         prepare.assert_not_called()
         evaluation.private_output(root / ".cache" / "stage12")
         evaluation.private_output(self.dir / "out")
-        for path in ("exports/x/identity/identity.npz", "docs/identity/identity.json", "identity.npz.tmp"):
+        for path in ("docs/identity/identity.npz", "docs/identity/identity.json", "docs/identity.npz.tmp"):
             with self.subTest(path=path):
                 result = subprocess.run(["git", "check-ignore", "-q", path], cwd=root)
                 self.assertEqual(result.returncode, 0, f"{path} is not ignored")

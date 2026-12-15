@@ -45,7 +45,7 @@ def subject_authorization(config):
     ops = auth.get("permitted_operations")
     if not isinstance(ops, list) or REQUIRED_OPERATION not in ops:
         raise ValueError(f"subject authorization does not permit {REQUIRED_OPERATION}")
-    if auth.get("video_sha256") != cfg.get("video_sha256"):
+    if not re.fullmatch(r"[0-9a-f]{64}", str(auth.get("video_sha256"))) or auth["video_sha256"] != cfg.get("video_sha256"):
         raise ValueError("subject authorization is not bound to this video")
     return auth
 
